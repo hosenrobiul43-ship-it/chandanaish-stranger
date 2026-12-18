@@ -339,8 +339,6 @@ $("#prefGrid").addEventListener("click",e=>{
   $("#startBtn").addEventListener(ev,()=>connect(),{passive:true});
   $("#prefGrid").addEventListener(ev,()=>connect(),{passive:true});
 });
-$("#prefToggle").onclick=()=>{const w=$("#prefWrap");
-  w.style.display=w.style.display==="none"?"block":"none"};
 $("#startBtn").onclick=()=>{
   if(pref==="upazila"&&!$("#upaInput").value.trim()){toast(T("need_upa"));return}
   connect();startWaiting();

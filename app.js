@@ -23,7 +23,7 @@ matched:"✅ সংযুক্ত হয়েছেন! ভদ্রভাব�
 you_left:"চ্যাট শেষ হয়েছে।",reported:"⚠ রিপোর্ট করা হয়েছে। ওই ব্যক্তির সঙ্গে আবার ম্যাচ হবে না।",stranger:"অচেনা বন্ধু",
 hidden:"[লুকানো হয়েছে]",need_dist:"আগে জেলা বেছে নিন।",need_upa:"উপজেলার নাম লিখুন।",
 status_conn:"সংযুক্ত · পরিচয় গোপন",status_left:"বিচ্ছিন্ন"},
-en:{nav_features:"Features",nav_safety:"Safety",nav_about:"About",badge:"No signup · No profile · No history",
+en:{nav_features:"Features",nav_safety:"Safety",nav_about:"About",
 hero_h:'Meet people across Bangladesh,<br><span class="g">talk without fear.</span>',
 hero_tag:"Stay anonymous, connect freely. A Chandanaish-centric community, open to all of Bangladesh.",
 pref_label:"Who do you want to talk to?",pref_any:"All Bangladesh",pref_any_s:"Anyone, anywhere",pref_chan:"Chandanaish",pref_chan_s:"People of Chandanaish",

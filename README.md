@@ -15,5 +15,6 @@ Live: https://hosenrobiul43-ship-it.github.io/chandanaish-stranger/
 
 
 ## Phase 2 (2026-12-18)
-Live: https://chandanaish-stranger.netlify.app
+Live: https://chandanaish-stranger.pages.dev (Cloudflare Pages)
+Fallback mirror: https://chandanaish-stranger.netlify.app
 Direct guest use via Firebase Anonymous Authentication (nickname only, no manual login), optional email/password account upgrade, Find Friends, Anonymous Confession (moderated), Admin dashboard (email/password admin login), share options. Firebase project: chandanaish-stranger (Spark). IMPORTANT: enable the Anonymous provider in Firebase Console (Authentication > Sign-in method) and publish firestore.rules (Firestore > Rules).

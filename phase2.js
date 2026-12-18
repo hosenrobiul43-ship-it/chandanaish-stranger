@@ -437,7 +437,7 @@ async function toggleComments(id){
 }
 
 /* ---------- share ---------- */
-const SITE_URL="https://chandanaish-stranger.netlify.app";
+const SITE_URL="https://chandanaish-stranger.pages.dev";
 const SHARE_TEXT="পরিচয় গোপন রেখে অচেনা মানুষের সঙ্গে চ্যাট করুন! Chandanaish Stranger — সারা বাংলাদেশের অ্যানোনিমাস চ্যাট, সাইনআপ ছাড়াই।";
 async function shareSite(text){
   const t=text||SHARE_TEXT;

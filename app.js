@@ -21,7 +21,7 @@ wait_pool:p=>`"${p}" পছন্দে অপেক্ষমাণ কারো
 pool_anyone:"সারা বাংলাদেশ",pool_chandanaish:"চন্দনাইশ",pool_district:"একই জেলা",pool_upazila:"একই উপজেলা",
 matched:"✅ সংযুক্ত হয়েছেন! ভদ্রভাবে কথা বলুন। ফোন নম্বর/ঠিকানা শেয়ার করবেন না।",partner_left:"অপরজন চ্যাট ছেড়ে গেছেন। Next চাপলে নতুন কারো সঙ্গে মিলিয়ে দেওয়া হবে।",
 you_left:"চ্যাট শেষ হয়েছে।",reported:"⚠ রিপোর্ট করা হয়েছে। ওই ব্যক্তির সঙ্গে আবার ম্যাচ হবে না।",stranger:"অচেনা বন্ধু",
-hidden:"[লুকানো হয়েছে]",need_dist:"আগে জেলা বেছে নিন।",need_upa:"উপজেলার নাম লিখুন।",age_block:"দুঃখিত, এই সাইট শুধুমাত্র ১৮+ বয়সীদের জন্য।",
+hidden:"[লুকানো হয়েছে]",need_dist:"আগে জেলা বেছে নিন।",need_upa:"উপজেলার নাম লিখুন।",
 status_conn:"সংযুক্ত · পরিচয় গোপন",status_left:"বিচ্ছিন্ন"},
 en:{nav_features:"Features",nav_safety:"Safety",nav_about:"About",badge:"No signup · No profile · No history",
 hero_h:'Meet people across Bangladesh,<br><span class="g">talk without fear.</span>',
@@ -40,7 +40,7 @@ s1p:"All Bangladesh, Chandanaish, your district or upazila — pick one.",s2h:"S
 s2p:"You are matched instantly with someone waiting. No name or identity is shown.",s3h:"Next or End",
 s3p:"Tap Next for a new person, End to finish. No history is kept.",
 safe_h:"Privacy & Safety",safe_sub:"Your safety comes first. Please follow these rules.",
-safe1:"This site is for users aged 18 and over only.",
+
 safe2:"Never share your phone number, address or social accounts — they are hidden automatically.",
 safe3:"Never send money to anyone, or accept money offers.",
 safe4:"If you feel uncomfortable, tap Report and Next. You will not be matched with that person again.",
@@ -51,11 +51,8 @@ q2:"Can anyone see my chat?",a2:"No. The chat is only between you and the other 
 q3:"If I choose an area, will my address be known?",a3:"No. Area is fully optional, no GPS is used, and your exact address is never asked. Only the area name is used for matching.",
 q4:"What if someone behaves badly?",a4:"Tap Report — the chat ends and you won't match with them again. Call 999 if needed.",
 about_h:"Built by",about_p:"BSS (Hons.) in Political Science, Chittagong College · Instructor, Propel Coaching Center. Building free digital services for everyone from Chandanaish, Chattogram.",
-ft_tag:"Stay anonymous, connect freely.",age_h:"🔞 Confirm your age",
-age_p:"Chandanaish Stranger is for users aged 18 and over only. By continuing you confirm you are 18+ and will follow the safety rules.",
-age_yes:"Yes, I am 18+",age_no:"No, I am under 18",
-m_about:"Chandanaish Stranger is an anonymous chat platform for the people of Bangladesh, centred on the Chandanaish community. Talk to strangers with no signup, profile or chat history. Built by Robiul Hosen (BSS Hons., Political Science, Chittagong College; Instructor, Propel Coaching Center).",
-t1:"You must be 18 or older.",t2:"Harassment, hate speech, obscenity and fraud are prohibited.",
+ft_tag:"Stay anonymous, connect freely.",m_about:"Chandanaish Stranger is an anonymous chat platform for the people of Bangladesh, centred on the Chandanaish community. Talk to strangers with no signup, profile or chat history. Built by Robiul Hosen (BSS Hons., Political Science, Chittagong College; Instructor, Propel Coaching Center).",
+t2:"Harassment, hate speech, obscenity and fraud are prohibited.",
 t3:"Sharing personal info or money is entirely at your own risk; we are not liable.",t4:"We reserve the right to stop the service for rule violations.",
 p1:"No account or profile is created.",p2:"Chat messages are not stored on our server; messages are sent encrypted.",
 p3:"Area info is optional and used only for matching. No GPS.",p4:"Phone numbers, links and social handles are hidden automatically.",
@@ -68,7 +65,7 @@ wait_pool:p=>`You will be matched with someone waiting in "${p}". If nobody is t
 pool_anyone:"All Bangladesh",pool_chandanaish:"Chandanaish",pool_district:"Same district",pool_upazila:"Same upazila",
 matched:"✅ Connected! Be polite. Never share phone number or address.",partner_left:"The other person left. Tap Next to match with someone new.",
 you_left:"Chat ended.",reported:"⚠ Reported. You will not match with that person again.",stranger:"Stranger",
-hidden:"[hidden]",need_dist:"Please choose a district first.",need_upa:"Please write your upazila.",age_block:"Sorry, this site is for users aged 18+ only.",
+hidden:"[hidden]",need_dist:"Please choose a district first.",need_upa:"Please write your upazila.",
 status_conn:"Connected · Anonymous",status_left:"Disconnected"}};
 let lang=localStorage.getItem("cs_lang")||"bn";
 const T=k=>{const v=(I18N[lang]&&I18N[lang][k]);return v!==undefined?v:(I18N.bn[k]!==undefined?I18N.bn[k]:k)};
@@ -281,16 +278,10 @@ $("#prefGrid").addEventListener("click",e=>{
   $("#locBox").style.display=(pref==="district"||pref==="upazila")?"block":"none";
   $("#upaBox").style.display=pref==="upazila"?"block":"none";
 });
-function ageOk(){return localStorage.getItem("cs_age")==="1"}
-let pendingStart=false;
 $("#startBtn").onclick=()=>{
   if(pref==="upazila"&&!$("#upaInput").value.trim()){toast(T("need_upa"));return}
-  if(!ageOk()){pendingStart=true;$("#ageGate").classList.add("open");return}
   connect();startWaiting();
 };
-$("#ageYes").onclick=()=>{localStorage.setItem("cs_age","1");$("#ageGate").classList.remove("open");
-  if(pendingStart){pendingStart=false;connect();startWaiting()}};
-$("#ageNo").onclick=()=>{$("#ageGate").classList.remove("open");toast(T("age_block"))};
 $("#cancelWait").onclick=()=>{leavePool();state="idle";$("#waitView").classList.remove("open")};
 $("#widenBtn").onclick=()=>{leavePool();pref="anyone";
   $$(".pref").forEach(x=>x.classList.toggle("on",x.dataset.pref==="anyone"));
@@ -310,7 +301,7 @@ $("#msgInput").addEventListener("input",e=>{
 });
 $$("[data-modal]").forEach(b=>b.onclick=()=>$("#"+b.dataset.modal).classList.add("open"));
 $$("[data-close]").forEach(b=>b.onclick=()=>b.closest(".modal").classList.remove("open"));
-$$(".modal").forEach(m=>m.addEventListener("click",e=>{if(e.target===m&&m.id!=="ageGate")m.classList.remove("open")}));
+$$(".modal").forEach(m=>m.addEventListener("click",e=>{if(e.target===m)m.classList.remove("open")}));
 window.addEventListener("beforeunload",()=>{
   if(state==="chatting"&&partnerId)sendTo(partnerId,{t:"bye"});
   if(state==="waiting")pub(topic.wait(pool,myId),"",{retain:true});

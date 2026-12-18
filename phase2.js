@@ -55,8 +55,6 @@ function switchTab(tab){
 el("socBack").onclick=closeSocial;
 document.querySelectorAll("#socTabs .tab").forEach(b=>b.onclick=()=>switchTab(b.dataset.tab));
 document.querySelectorAll("[data-open-tab]").forEach(b=>b.onclick=()=>{
-  if(typeof ageOk==="function"&&!ageOk()){toast(L("আগে বয়স নিশ্চিত করুন (১৮+)।","Confirm you are 18+ first."));
-    el("ageGate").classList.add("open");return}
   openSocial(b.dataset.openTab)});
 function needLogin(box){
   box.innerHTML=`<div class="fcard"><h3>${L("লগইন প্রয়োজন","Login required")}</h3>

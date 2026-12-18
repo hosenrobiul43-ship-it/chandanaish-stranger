@@ -147,6 +147,11 @@ footer{margin-top:56px;border-top:1px solid var(--line);padding:30px 0 calc(110p
 #friendChatMsgs{display:flex;flex-direction:column;gap:8px;max-height:46vh;overflow-y:auto;padding:6px 2px;margin-bottom:12px}
 #toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(20px);background:#161f4d;border:1px solid var(--line);color:var(--txt);padding:12px 20px;border-radius:14px;z-index:100;opacity:0;pointer-events:none;transition:.3s;max-width:92vw;text-align:center}
 #toast.show{opacity:1;transform:translateX(-50%)}
+#waitBanner{box-sizing:border-box;position:fixed;top:calc(64px + env(safe-area-inset-top));left:12px;right:12px;margin:0 auto;transform:translateY(-16px);z-index:95;background:linear-gradient(120deg,#3b2a8f,#173a8f);border:1px solid rgba(160,170,255,.55);color:#fff;padding:12px 14px;border-radius:16px;box-shadow:0 14px 40px rgba(0,0,0,.5);display:flex;align-items:center;gap:12px;max-width:540px;opacity:0;pointer-events:none;transition:.3s}
+#waitBanner.show{opacity:1;transform:none;pointer-events:auto}
+#waitBannerText{flex:1;font-weight:700;font-size:.95rem;line-height:1.35}
+#waitBannerJoin{background:#fff;color:#2b1a7a;border:0;border-radius:999px;padding:10px 16px;font:inherit;font-weight:800;cursor:pointer;white-space:nowrap;min-height:44px}
+#waitBannerClose{background:transparent;border:0;color:#dfe4ff;font-size:1.05rem;cursor:pointer;padding:8px;min-width:40px;min-height:44px}
 </style>
 </head>
 <body>
@@ -191,6 +196,7 @@ footer{margin-top:56px;border-top:1px solid var(--line);padding:30px 0 calc(110p
 </div>
 <button class="big-btn" id="startBtn" data-i="start_btn">💬 চ্যাট শুরু করুন</button>
 <p class="online-line" id="onlineLine"></p>
+<p class="online-line" id="waitingLine" style="display:none;margin-top:2px;color:#ffd98a;font-weight:700"></p>
 <button class="btn ghost" id="installBtn" style="width:100%;margin-top:6px" data-i="install_btn">📲 অ্যাপ ইনস্টল করুন / Install App</button>
 <button class="btn ghost" onclick="shareSite()" style="width:100%;margin-top:10px">↗ বন্ধুদের সঙ্গে শেয়ার করুন / Share</button>
 </div>
@@ -329,6 +335,7 @@ footer{margin-top:56px;border-top:1px solid var(--line);padding:30px 0 calc(110p
 <button class="btn ghost" id="resetBtn" style="width:100%;min-height:52px;margin-top:10px">পাসওয়ার্ড ভুলে গেছেন?</button>
 <button class="btn ghost" data-close style="width:100%;min-height:52px;margin-top:10px">বন্ধ করুন</button>
 </div></div>
+<div id="waitBanner" role="status"><span id="waitBannerText"></span><button id="waitBannerJoin"></button><button id="waitBannerClose" aria-label="Close">✕</button></div>
 <div id="toast"></div>
 <script defer src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script defer src="app.js"></script>

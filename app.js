@@ -22,7 +22,8 @@ pool_anyone:"সারা বাংলাদেশ",pool_chandanaish:"চন্�
 matched:"✅ সংযুক্ত হয়েছেন! ভদ্রভাবে কথা বলুন। ফোন নম্বর/ঠিকানা শেয়ার করবেন না।",partner_left:"অপরজন চ্যাট ছেড়ে গেছেন। Next চাপলে নতুন কারো সঙ্গে মিলিয়ে দেওয়া হবে।",
 you_left:"চ্যাট শেষ হয়েছে।",reported:"⚠ রিপোর্ট করা হয়েছে। ওই ব্যক্তির সঙ্গে আবার ম্যাচ হবে না।",stranger:"অচেনা বন্ধু",
 hidden:"[লুকানো হয়েছে]",need_dist:"আগে জেলা বেছে নিন।",need_upa:"উপজেলার নাম লিখুন।",
-status_conn:"সংযুক্ত · পরিচয় গোপন",status_left:"বিচ্ছিন্ন"},
+status_conn:"সংযুক্ত · পরিচয় গোপন",status_left:"বিচ্ছিন্ন",
+banner_wait:"💬 কেউ একজন চ্যাটের জন্য অপেক্ষা করছে!",banner_join:"এখনই যোগ দিন",waiting_now:n=>`⏳ এখন ${n} জন চ্যাটের জন্য অপেক্ষা করছে`},
 en:{nav_features:"Features",nav_safety:"Safety",nav_about:"About",
 hero_h:'Meet people across Bangladesh,<br><span class="g">talk without fear.</span>',
 hero_tag:"Stay anonymous, connect freely. A Chandanaish-centric community, open to all of Bangladesh.",
@@ -66,7 +67,8 @@ pool_anyone:"All Bangladesh",pool_chandanaish:"Chandanaish",pool_district:"Same 
 matched:"✅ Connected! Be polite. Never share phone number or address.",partner_left:"The other person left. Tap Next to match with someone new.",
 you_left:"Chat ended.",reported:"⚠ Reported. You will not match with that person again.",stranger:"Stranger",
 hidden:"[hidden]",need_dist:"Please choose a district first.",need_upa:"Please write your upazila.",
-status_conn:"Connected · Anonymous",status_left:"Disconnected"}};
+status_conn:"Connected · Anonymous",status_left:"Disconnected",
+banner_wait:"💬 Someone is waiting to chat!",banner_join:"Join now",waiting_now:n=>`⏳ ${n} waiting to chat now`}};
 let lang=localStorage.getItem("cs_lang")||"bn";
 const T=k=>{const v=(I18N[lang]&&I18N[lang][k]);return v!==undefined?v:(I18N.bn[k]!==undefined?I18N.bn[k]:k)};
 function applyLang(){document.documentElement.lang=lang;$$("[data-i]").forEach(el=>{const v=I18N[lang][el.dataset.i];if(v!==undefined)el.innerHTML=v});
@@ -129,7 +131,7 @@ function connect(){
     c.on("connect",()=>{
       if(done){try{c.end(true)}catch(e){}return}
       done=true;client=c;connecting=false;
-      client.subscribe([topic.inbox(myId),`${NS}/presence/+`]);
+      client.subscribe([topic.inbox(myId),`${NS}/presence/+`,`${NS}/wait/+/+`]);
       heartbeatPresence();updateOnlineLine();
       if(state==="waiting")joinPool();
     });
@@ -161,6 +163,7 @@ function myDisplayLabel(){
   return "বাংলাদেশ";
 }
 async function startWaiting(){
+  if(typeof hideBanner==="function")hideBanner(false);
   state="waiting";partnerId=null;aesKey=null;inviteTo=null;
   pool=poolKey();myLabel=myDisplayLabel();
   $("#waitView").classList.add("open");$("#chatView").classList.remove("open");
@@ -185,7 +188,7 @@ function startWaitClock(){
 function joinPool(){
   waiters.clear();
   client.subscribe(`${NS}/wait/${pool}/+`);
-  const beat=()=>{if(state==="waiting")pub(topic.wait(pool,myId),{id:myId,ts:Date.now(),label:myLabel},{retain:true})};
+  const beat=()=>{if(state==="waiting")pub(topic.wait(pool,myId),{id:myId,ts:Date.now(),label:myLabel,pool,pref},{retain:true})};
   beat();clearInterval(joinPool._t);joinPool._t=setInterval(beat,5000);
 }
 function leavePool(){clearInterval(joinPool._t);
@@ -266,9 +269,16 @@ async function onMessage(topicName,payload){
     updateOnlineLine();return;
   }
   if(topicName.startsWith(`${NS}/wait/`)){
-    const id=topicName.split("/").pop();
-    if(!raw){waiters.delete(id);return}
-    try{const w=JSON.parse(raw);waiters.set(id,w);tryInvite()}catch(e){}
+    const parts=topicName.split("/"),id=parts.pop(),wpool=parts.pop();
+    if(!raw){waiters.delete(id);globalWaiters.delete(id);
+      if(bannerFor&&bannerFor.id===id)hideBanner(false);
+      updateWaitingLine();return}
+    try{const w=JSON.parse(raw);w.pool=w.pool||wpool;
+      const isNew=!globalWaiters.has(id);
+      globalWaiters.set(id,w);updateWaitingLine();
+      if(isNew)maybeShowBanner(w);
+      if(wpool===pool){waiters.set(id,w);tryInvite()}
+    }catch(e){}
     return;
   }
   if(topicName===topic.inbox(myId)){
@@ -330,6 +340,57 @@ window.addEventListener("beforeunload",()=>{
   if(state==="waiting")pub(topic.wait(pool,myId),"",{retain:true});
   pub(topic.presence(myId),"",{retain:true});
 });
+/* ---------- waiting banner + live waiting count ---------- */
+let globalWaiters=new Map(),bannerFor=null,bannerTimer=null,bannerCooldownUntil=0;
+function freshWaiters(){const now=Date.now();
+  return [...globalWaiters.values()].filter(w=>w.id!==myId&&now-w.ts<20000&&!blocked.has(w.id))}
+function updateWaitingLine(){const el=$("#waitingLine");if(!el)return;
+  const n=freshWaiters().length;
+  if(n>0&&state!=="waiting"){el.textContent=T("waiting_now")(n);el.style.display="block"}
+  else el.style.display="none"}
+function hideBanner(cooldown){const b=$("#waitBanner");if(b)b.classList.remove("show");
+  bannerFor=null;clearTimeout(bannerTimer);
+  if(cooldown)bannerCooldownUntil=Date.now()+30000}
+function maybeShowBanner(w){
+  if(!w||w.id===myId||blocked.has(w.id))return;
+  if(state==="waiting"||state==="chatting")return;
+  if(Date.now()-w.ts>15000)return; /* stale retained message */
+  if(bannerFor||Date.now()<bannerCooldownUntil)return;
+  bannerFor=w;
+  $("#waitBannerText").textContent=T("banner_wait");
+  $("#waitBannerJoin").textContent=T("banner_join");
+  $("#waitBanner").classList.add("show");
+  clearTimeout(bannerTimer);
+  bannerTimer=setTimeout(()=>hideBanner(true),15000);
+}
+function setPrefUI(p){pref=p;
+  $$(".pref").forEach(x=>x.classList.toggle("on",x.dataset.pref===p));
+  $("#areaBox").style.display=p==="chandanaish"?"block":"none";
+  $("#locBox").style.display=(p==="district"||p==="upazila")?"block":"none";
+  $("#upaBox").style.display=p==="upazila"?"block":"none"}
+function joinWaiterPool(w){
+  const p=(w&&w.pool)||"anyone";
+  if(p==="chandanaish")setPrefUI("chandanaish");
+  else if(p.startsWith("dist-")||p.startsWith("upa-")){
+    const slug=p.startsWith("dist-")?p.slice(5):p.slice(4).split("-")[0];
+    let found=null;
+    for(const dv of Object.keys(DIVS))for(const d of DIVS[dv])
+      if(d.toLowerCase().replace(/[^a-z]+/g,"")===slug)found=[dv,d];
+    if(found){$("#divSel").value=found[0];fillDists();$("#distSel").value=found[1];
+      if(p.startsWith("upa-")){$("#upaInput").value=p.slice(4).split("-").slice(1).join("-")||"x";
+        setPrefUI("upazila")}
+      else setPrefUI("district")}
+    else setPrefUI("anyone");
+  }
+  else setPrefUI("anyone");
+  connect();startWaiting();
+}
+$("#waitBannerJoin").onclick=()=>{const w=bannerFor;hideBanner(false);joinWaiterPool(w)};
+$("#waitBannerClose").onclick=()=>hideBanner(true);
+setInterval(()=>{const now=Date.now();
+  for(const[k,v]of globalWaiters)if(now-v.ts>25000)globalWaiters.delete(k);
+  if(bannerFor&&!globalWaiters.has(bannerFor.id))hideBanner(false);
+  updateWaitingLine()},5000);
 applyLang();connect();
 
 /* ---------- PWA install ---------- */

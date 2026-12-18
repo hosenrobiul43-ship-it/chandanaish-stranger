@@ -115,29 +115,36 @@ async function decMsg(iv,ct){const pt=await crypto.subtle.decrypt({name:"AES-GCM
   return new TextDecoder().decode(pt)}
 
 /* ---------- connection ---------- */
-let brokerIdx=0,connDeadline=null;
+let connecting=false;
 function connect(){
-  if(client)return;
-  const url=qp.get("broker")||BROKERS[brokerIdx];
-  client=mqtt.connect(url,{clientId:"cs-"+myId,clean:true,connectTimeout:9000,reconnectPeriod:4000,
-    will:{topic:topic.presence(myId),payload:"",retain:true,qos:0}});
-  connDeadline=setTimeout(()=>{if(!client.connected&&brokerIdx<BROKERS.length-1&&!qp.get("broker")){
-    brokerIdx++;try{client.end(true)}catch(e){}client=null;connect()}},10000);
-  client.on("connect",()=>{
-    clearTimeout(connDeadline);
-    client.subscribe([topic.inbox(myId),`${NS}/presence/+`]);
-    heartbeatPresence();updateOnlineLine();
-    if(state==="waiting")joinPool();
+  if(client||connecting||typeof mqtt==="undefined")return;
+  connecting=true;
+  const urls=qp.get("broker")?[qp.get("broker")]:BROKERS;
+  let done=false;
+  urls.forEach(url=>{
+    let c;
+    try{c=mqtt.connect(url,{clientId:"cs-"+myId+"-"+Math.random().toString(36).slice(2,7),clean:true,
+      connectTimeout:6000,reconnectPeriod:2500,
+      will:{topic:topic.presence(myId),payload:"",retain:true,qos:0}})}catch(e){return}
+    c.on("connect",()=>{
+      if(done){try{c.end(true)}catch(e){}return}
+      done=true;client=c;connecting=false;
+      client.subscribe([topic.inbox(myId),`${NS}/presence/+`]);
+      heartbeatPresence();updateOnlineLine();
+      if(state==="waiting")joinPool();
+    });
+    c.on("message",(t,p)=>{if(client===c)onMessage(t,p)});
+    c.on("offline",()=>{if(client===c)updateOnlineLine()});
+    c.on("error",()=>{});
   });
-  client.on("message",onMessage);
-  client.on("offline",updateOnlineLine);
-  setInterval(()=>{heartbeatPresence();prunePresence()},20000);
+  setTimeout(()=>{if(!done)connecting=false},12000);
+  if(!connect._hb)connect._hb=setInterval(()=>{heartbeatPresence();prunePresence()},15000);
 }
 function heartbeatPresence(){pub(topic.presence(myId),{ts:Date.now()},{retain:true})}
 function prunePresence(){const now=Date.now();for(const[k,v]of presence)if(now-v>55000)presence.delete(k);updateOnlineLine()}
 function updateOnlineLine(){const el=$("#onlineLine");if(!el)return;
   if(!client||!client.connected){el.textContent=T("connecting");return}
-  const n=Math.max(1,presence.size);el.textContent=T("online")(n)}
+  const n=Math.max(1,presence.size);el.textContent=T("online")(n);updateWaitMeta()}
 
 /* ---------- matchmaking ---------- */
 function poolKey(){
@@ -160,21 +167,33 @@ async function startWaiting(){
   $("#waitSub").textContent=T("wait_pool")(T("pool_"+pref));
   $("#widenBtn").style.display="none";
   clearTimeout(waitTimer);
-  if(pref!=="anyone")waitTimer=setTimeout(()=>{if(state==="waiting")$("#widenBtn").style.display="block"},20000);
+  if(pref!=="anyone")waitTimer=setTimeout(()=>{if(state==="waiting")$("#widenBtn").style.display="block"},8000);
+  startWaitClock();
   if(client&&client.connected)joinPool();
+}
+let waitStarted=0,waitClock=null;
+function updateWaitMeta(){
+  const el=$("#waitMeta");if(!el||state!=="waiting")return;
+  const secs=Math.max(0,Math.floor((Date.now()-waitStarted)/1000));
+  const n=client&&client.connected?Math.max(1,presence.size):0;
+  el.textContent=(n?T("online")(n)+"  \u00b7  ":"")+"\u23f1 "+secs+"s";
+}
+function startWaitClock(){
+  waitStarted=Date.now();clearInterval(waitClock);updateWaitMeta();
+  waitClock=setInterval(()=>{if(state!=="waiting"){clearInterval(waitClock);return}updateWaitMeta()},1000);
 }
 function joinPool(){
   waiters.clear();
   client.subscribe(`${NS}/wait/${pool}/+`);
   const beat=()=>{if(state==="waiting")pub(topic.wait(pool,myId),{id:myId,ts:Date.now(),label:myLabel},{retain:true})};
-  beat();clearInterval(joinPool._t);joinPool._t=setInterval(beat,8000);
+  beat();clearInterval(joinPool._t);joinPool._t=setInterval(beat,5000);
 }
 function leavePool(){clearInterval(joinPool._t);
   if(client){pub(topic.wait(pool,myId),"",{retain:true});client.unsubscribe(`${NS}/wait/${pool}/+`)}}
 function tryInvite(){
   if(state!=="waiting"||inviteTo)return;
   const now=Date.now();
-  const cands=[...waiters.values()].filter(w=>w.id!==myId&&now-w.ts<25000&&!blocked.has(w.id)
+  const cands=[...waiters.values()].filter(w=>w.id!==myId&&now-w.ts<20000&&!blocked.has(w.id)
     &&!(w.id===lastPartner&&now-lastPartnerAt<60000));
   if(!cands.length)return;
   const target=cands.sort((a,b)=>a.ts-b.ts)[0];
@@ -183,7 +202,7 @@ function tryInvite(){
     if(state!=="waiting"||inviteTo!==target.id)return;
     sendTo(target.id,{t:"invite",pool,label:myLabel,pub:pubJwk});
     clearTimeout(inviteTimer);
-    inviteTimer=setTimeout(()=>{if(inviteTo===target.id){inviteTo=null;tryInvite()}},7000);
+    inviteTimer=setTimeout(()=>{if(inviteTo===target.id){inviteTo=null;tryInvite()}},4000);
   });
 }
 async function onInvite(m){
@@ -277,6 +296,10 @@ $("#prefGrid").addEventListener("click",e=>{
   $("#areaBox").style.display=pref==="chandanaish"?"block":"none";
   $("#locBox").style.display=(pref==="district"||pref==="upazila")?"block":"none";
   $("#upaBox").style.display=pref==="upazila"?"block":"none";
+});
+["pointerdown","touchstart","mouseenter"].forEach(ev=>{
+  $("#startBtn").addEventListener(ev,()=>connect(),{passive:true});
+  $("#prefGrid").addEventListener(ev,()=>connect(),{passive:true});
 });
 $("#startBtn").onclick=()=>{
   if(pref==="upazila"&&!$("#upaInput").value.trim()){toast(T("need_upa"));return}

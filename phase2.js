@@ -85,30 +85,16 @@ function nicknameChosen(){
     (myProfile.nickname&&!/^Stranger-/.test(myProfile.nickname)));
 }
 function maybeAskNickname(){
-  if(me&&myProfile&&!nicknameChosen()&&el("socialView").classList.contains("open"))
-    el("nickModal").classList.add("open");
+  /* No name required: ensureProfile auto-generates "Stranger-####".
+     Users may optionally change it later in Profile. */
 }
 
 /* ---------- auth ---------- */
 function updateAccountBtn(){
-  el("accountBtn").textContent="👤 "+((myProfile&&nicknameChosen()&&myProfile.nickname)||L("প্রোফাইল","Profile"));
+  el("accountBtn").textContent="👤 "+((myProfile&&myProfile.nickname)||L("প্রোফাইল","Profile"));
   el("adminTab").style.display=isAdmin()?"":"none";
 }
 el("accountBtn").onclick=()=>openSocial("profile");
-el("nickSave").onclick=async()=>{
-  const nick=clean(el("nickInput").value,30);
-  if(nick.length<2){el("nickMsg").innerHTML=`<div class="err">${L("ডাকনাম কমপক্ষে ২ অক্ষরের দিন।","Nickname must be at least 2 characters.")}</div>`;return}
-  if(!me)await ensureGuest();
-  if(!me)return;
-  try{
-    await db.collection("users").doc(me.uid).set({nickname:nick,nicknameSet:true,discoverable:true},{merge:true});
-    myProfile=Object.assign({},myProfile,{nickname:nick,nicknameSet:true,discoverable:true});
-    el("nickModal").classList.remove("open");updateAccountBtn();
-    toast(L("✅ শুরু হয়ে গেছে","✅ You're in"));
-    if(el("socialView").classList.contains("open"))switchTab(curTab);
-  }catch(e){el("nickMsg").innerHTML=`<div class="err">${errText(e)}</div>`}
-};
-el("nickInput").addEventListener("keydown",e=>{if(e.key==="Enter")el("nickSave").click()});
 async function ensureProfile(){
   if(!me)return;
   const ref=db.collection("users").doc(me.uid);

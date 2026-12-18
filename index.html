@@ -24,7 +24,13 @@
 <meta name="theme-color" content="#070b1f">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="manifest" href="manifest.json">
-<link rel="preconnect" href="https://unpkg.com">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://broker.hivemq.com" crossorigin>
+<link rel="preconnect" href="https://broker.emqx.io" crossorigin>
+<link rel="dns-prefetch" href="https://broker.hivemq.com">
+<link rel="dns-prefetch" href="https://broker.emqx.io">
+<link rel="preload" as="script" href="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js">
 <style>
 :root{--bg:#070b1f;--bg2:#0b1230;--card:#101838;--card2:#141f47;--line:rgba(140,150,255,.18);--txt:#eef0ff;--mut:#a7add6;--acc:#7c5cff;--acc2:#2f7bff;--grad:linear-gradient(120deg,#7c5cff,#2f7bff);--ok:#2ee6a8;--bad:#ff5c7a;--rad:18px}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -270,8 +276,10 @@ footer{margin-top:56px;border-top:1px solid var(--line);padding:30px 0 calc(110p
 <div id="waitView">
 <div class="spinner"></div>
 <h2 id="waitTitle" data-i="wait_h">কারো জন্য অপেক্ষা করা হচ্ছে…</h2>
-<p class="sub" id="waitSub" style="margin:10px 0 22px"></p>
+<p class="sub" id="waitSub" style="margin:10px 0 14px"></p>
+<p class="online-line" id="waitMeta" style="margin:0 0 18px"></p>
 <button class="btn" id="widenBtn" style="display:none;margin-bottom:12px" data-i="widen">সারা বাংলাদেশে খুঁজুন</button>
+<button class="btn" id="waitInvite" style="margin-bottom:12px" onclick="shareSite()">↗ বন্ধুদের সঙ্গে শেয়ার করুন / Share</button>
 <button class="btn ghost" id="cancelWait" data-i="cancel">বাতিল করুন</button>
 </div>
 <div id="chatView">
@@ -308,15 +316,6 @@ footer{margin-top:56px;border-top:1px solid var(--line);padding:30px 0 calc(110p
 <div id="tab-admin" style="display:none"></div>
 </div></div>
 </div>
-<div class="modal" id="nickModal"><div class="modal-box">
-<h3>একটা ডাকনাম দিন</h3>
-<p>লগইন লাগবে না। শুধু একটা ডাকনাম দিন, সরাসরি শুরু করুন। আসল নাম দেখা যাবে না।</p>
-<div id="nickMsg"></div>
-<label class="mut">আপনার ডাকনাম</label>
-<input id="nickInput" maxlength="30" autocomplete="nickname" placeholder="যেমন: নীল আকাশ" style="width:100%;min-height:56px;background:#0a1030;color:var(--txt);border:1px solid var(--line);border-radius:12px;padding:14px;font:inherit;font-size:17px;margin:6px 0 12px">
-<button class="btn" id="nickSave" style="width:100%;min-height:56px;font-size:17px">সরাসরি শুরু করুন</button>
-<button class="btn ghost" data-close style="width:100%;min-height:52px;margin-top:10px">পরে</button>
-</div></div>
 <div class="modal" id="authModal"><div class="modal-box">
 <h3 id="authTitle">ইমেইল লগইন</h3>
 <p>এটা শুধু অ্যাডমিন ও ইমেইল অ্যাকাউন্টের জন্য। সাধারণ ব্যবহারে লগইন লাগবে না।</p>
@@ -331,12 +330,42 @@ footer{margin-top:56px;border-top:1px solid var(--line);padding:30px 0 calc(110p
 <button class="btn ghost" data-close style="width:100%;min-height:52px;margin-top:10px">বন্ধ করুন</button>
 </div></div>
 <div id="toast"></div>
-<script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
-<script>if(typeof mqtt==="undefined"){document.write('<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"><\/script>')}</script>
-<script src="app.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
-<script src="phase2.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<script defer src="app.js"></script>
+<script>
+/* Share works immediately, before phase2.js lazy-loads (phase2 overrides this). */
+window.shareSite=window.shareSite||async function(text){
+  var url="https://chandanaish-stranger.netlify.app";
+  var t=text||"Chandanaish Stranger";
+  if(navigator.share){try{await navigator.share({title:"Chandanaish Stranger",text:t,url:url});return}catch(e){if(e&&e.name==="AbortError")return}}
+  try{await navigator.clipboard.writeText(url);alert(url)}catch(e){prompt("Copy:",url)}
+};
+/* Lazy-load Firebase + phase2 only when social features are needed. */
+(function(){
+  var loading=null,loaded=false;
+  function loadScript(src){return new Promise(function(res,rej){
+    var s=document.createElement("script");s.src=src;s.onload=res;s.onerror=rej;document.head.appendChild(s)})}
+  window.loadPhase2=function(){
+    if(loaded)return Promise.resolve();
+    if(loading)return loading;
+    var fb="https://www.gstatic.com/firebasejs/10.14.1/";
+    loading=loadScript(fb+"firebase-app-compat.js")
+      .then(function(){return loadScript(fb+"firebase-auth-compat.js")})
+      .then(function(){return loadScript(fb+"firebase-firestore-compat.js")})
+      .then(function(){return loadScript("phase2.js")})
+      .then(function(){loaded=true});
+    return loading;
+  };
+  function needsPhase2(t){return t.closest&&t.closest("#accountBtn,[data-open-tab]")}
+  document.addEventListener("pointerdown",function(e){if(needsPhase2(e.target))loadPhase2()},{passive:true});
+  document.addEventListener("click",function(e){
+    var b=needsPhase2(e.target);
+    if(b&&!loaded){e.preventDefault();e.stopPropagation();
+      loadPhase2().then(function(){b.click()}).catch(function(){})}
+  },true);
+  if("requestIdleCallback" in window)requestIdleCallback(function(){loadPhase2()},{timeout:8000});
+  else setTimeout(function(){loadPhase2()},6000);
+})();
+</script>
 </body>
 </html>

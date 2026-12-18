@@ -151,7 +151,7 @@ footer{margin-top:56px;border-top:1px solid var(--line);padding:30px 0 calc(110p
 <a class="hide-m" href="#safety" data-i="nav_safety">নিরাপত্তা</a>
 <a class="hide-m" href="#about" data-i="nav_about">আমাদের সম্পর্কে</a>
 <button class="lang-btn" onclick="shareSite()">↗ শেয়ার</button>
-<button class="lang-btn" id="accountBtn">লগইন</button>
+<button class="lang-btn" id="accountBtn">👤 প্রোফাইল</button>
 <button class="lang-btn" id="langBtn">EN</button>
 </div></div></nav>
 <header class="hero"><div class="wrap">
@@ -308,19 +308,27 @@ footer{margin-top:56px;border-top:1px solid var(--line);padding:30px 0 calc(110p
 <div id="tab-admin" style="display:none"></div>
 </div></div>
 </div>
+<div class="modal" id="nickModal"><div class="modal-box">
+<h3>একটা ডাকনাম দিন</h3>
+<p>লগইন লাগবে না। শুধু একটা ডাকনাম দিন, সরাসরি শুরু করুন। আসল নাম দেখা যাবে না।</p>
+<div id="nickMsg"></div>
+<label class="mut">আপনার ডাকনাম</label>
+<input id="nickInput" maxlength="30" autocomplete="nickname" placeholder="যেমন: নীল আকাশ" style="width:100%;min-height:56px;background:#0a1030;color:var(--txt);border:1px solid var(--line);border-radius:12px;padding:14px;font:inherit;font-size:17px;margin:6px 0 12px">
+<button class="btn" id="nickSave" style="width:100%;min-height:56px;font-size:17px">সরাসরি শুরু করুন</button>
+<button class="btn ghost" data-close style="width:100%;min-height:52px;margin-top:10px">পরে</button>
+</div></div>
 <div class="modal" id="authModal"><div class="modal-box">
-<h3 id="authTitle">লগইন / অ্যাকাউন্ট</h3>
-<p>অ্যাকাউন্ট সম্পূর্ণ ঐচ্ছিক — অ্যানোনিমাস চ্যাট অ্যাকাউন্ট ছাড়াই চলবে। Find Friends ও Confession-এর জন্য অ্যাকাউন্ট লাগবে। আসল নাম, ফোন নম্বর কখনো দেখানো হবে না।</p>
+<h3 id="authTitle">ইমেইল লগইন</h3>
+<p>এটা শুধু অ্যাডমিন ও ইমেইল অ্যাকাউন্টের জন্য। সাধারণ ব্যবহারে লগইন লাগবে না।</p>
 <div id="authMsg"></div>
 <label class="mut">ইমেইল</label>
-<input id="authEmail" type="email" autocomplete="email" style="width:100%;background:#0a1030;color:var(--txt);border:1px solid var(--line);border-radius:12px;padding:12px;font:inherit;margin:6px 0 12px">
+<input id="authEmail" type="email" autocomplete="email" style="width:100%;min-height:56px;background:#0a1030;color:var(--txt);border:1px solid var(--line);border-radius:12px;padding:14px;font:inherit;font-size:17px;margin:6px 0 12px">
 <label class="mut">পাসওয়ার্ড (এই ওয়েবসাইটের জন্য নতুন পাসওয়ার্ড দিন, Gmail-এর পাসওয়ার্ড নয়)</label>
-<input id="authPass" type="password" autocomplete="current-password" style="width:100%;background:#0a1030;color:var(--txt);border:1px solid var(--line);border-radius:12px;padding:12px;font:inherit;margin:6px 0 12px">
-<button class="btn" id="loginBtn" style="width:100%">লগইন করুন</button>
-<button class="btn ghost" id="signupBtn" style="width:100%;margin-top:10px">নতুন অ্যাকাউন্ট খুলুন</button>
-<button class="btn ghost" id="googleBtn" style="width:100%;margin-top:10px">Google দিয়ে লগইন</button>
-<button class="btn ghost" id="resetBtn" style="width:100%;margin-top:10px">পাসওয়ার্ড ভুলে গেছেন?</button>
-<button class="btn ghost" data-close style="width:100%;margin-top:10px">বন্ধ করুন</button>
+<input id="authPass" type="password" autocomplete="current-password" style="width:100%;min-height:56px;background:#0a1030;color:var(--txt);border:1px solid var(--line);border-radius:12px;padding:14px;font:inherit;font-size:17px;margin:6px 0 12px">
+<button class="btn" id="loginBtn" style="width:100%;min-height:56px;font-size:17px">লগইন করুন</button>
+<button class="btn ghost" id="signupBtn" style="width:100%;min-height:52px;margin-top:10px">নতুন ইমেইল অ্যাকাউন্ট খুলুন</button>
+<button class="btn ghost" id="resetBtn" style="width:100%;min-height:52px;margin-top:10px">পাসওয়ার্ড ভুলে গেছেন?</button>
+<button class="btn ghost" data-close style="width:100%;min-height:52px;margin-top:10px">বন্ধ করুন</button>
 </div></div>
 <div id="toast"></div>
 <script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>

@@ -2,6 +2,7 @@ rules_version = '2';
 // Chandanaish Stranger — Firestore security rules.
 // Publish in Firebase Console: Firestore Database > Rules > paste > Publish.
 // Project: chandanaish-stranger
+// Anonymous guest users are signedIn() with their own UID; admin is email-based.
 service cloud.firestore {
   match /databases/{database}/documents {
 

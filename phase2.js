@@ -14,12 +14,11 @@ function authMsg(html,kind){el("authMsg").innerHTML=html?`<div class="${kind==="
 function errText(e){
   const c=(e&&e.code)||"";
   if(c.includes("permission-denied"))return L("ডাটাবেজের অনুমতি এখনো চালু হয়নি (Firestore rules প্রকাশ বাকি)। অ্যাডমিনকে জানান।","Database permission is not enabled yet (Firestore rules not published). Please inform the admin.");
-  if(c.includes("unauthorized-domain"))return L("এই ডোমেইন থেকে Google লগইন এখনো অনুমোদিত নয়। ইমেইল/পাসওয়ার্ড দিয়ে লগইন করুন।","Google sign-in is not authorised for this domain yet. Use email/password.");
+  if(c.includes("operation-not-allowed"))return L("গেস্ট ব্যবহার এখনো চালু হয়নি। অ্যাডমিনকে Firebase-এ Anonymous login চালু করতে হবে।","Guest use is not enabled yet. The admin must enable Anonymous sign-in in Firebase.");
   if(c.includes("email-already-in-use"))return L("এই ইমেইলে আগেই অ্যাকাউন্ট আছে। লগইন করুন।","Account already exists. Please log in.");
   if(c.includes("invalid-credential")||c.includes("wrong-password")||c.includes("user-not-found"))return L("ইমেইল বা পাসওয়ার্ড ভুল।","Wrong email or password.");
   if(c.includes("weak-password"))return L("পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের দিন।","Password must be at least 6 characters.");
   if(c.includes("invalid-email"))return L("সঠিক ইমেইল দিন।","Enter a valid email.");
-  if(c.includes("popup-closed"))return L("Google লগইন বাতিল হয়েছে।","Google sign-in was cancelled.");
   if(c.includes("requires-recent-login"))return L("নিরাপত্তার জন্য আবার লগইন করে চেষ্টা করুন।","Please log in again and retry.");
   return L("কিছু একটা সমস্যা হয়েছে: ","Something went wrong: ")+esc((e&&e.message)||e);
 }
@@ -37,6 +36,7 @@ let curTab="friends";
 function openSocial(tab){
   el("socialView").classList.add("open");document.body.style.overflow="hidden";
   switchTab(tab||curTab);
+  if((tab||curTab)!=="admin")ensureGuest();
 }
 function closeSocial(){el("socialView").classList.remove("open");document.body.style.overflow="";
   unsubs.forEach(u=>{try{u()}catch(e){}});unsubs=[]}
@@ -46,7 +46,7 @@ function switchTab(tab){
   ["friends","confession","profile","admin"].forEach(t=>el("tab-"+t).style.display=t===tab?"block":"none");
   el("socTitle").textContent={friends:"🤝 Find Friends",confession:"🤫 Anonymous Confession",
     profile:L("👤 আমার প্রোফাইল","👤 My Profile"),admin:"🛠 Admin Dashboard"}[tab];
-  el("socSub").textContent=me?(myProfile&&myProfile.nickname?myProfile.nickname:me.email):L("লগইন করা নেই","Not logged in");
+  el("socSub").textContent=me?(myProfile&&myProfile.nickname?myProfile.nickname:(me.email||L("গেস্ট","Guest"))):L("সরাসরি ব্যবহার করুন","Use directly");
   if(tab==="friends")renderFriends();
   if(tab==="confession")renderConfessions();
   if(tab==="profile")renderProfile();
@@ -57,25 +57,66 @@ document.querySelectorAll("#socTabs .tab").forEach(b=>b.onclick=()=>switchTab(b.
 document.querySelectorAll("[data-open-tab]").forEach(b=>b.onclick=()=>{
   openSocial(b.dataset.openTab)});
 function needLogin(box){
-  box.innerHTML=`<div class="fcard"><h3>${L("লগইন প্রয়োজন","Login required")}</h3>
-  <p class="mut">${L("এই ফিচারের জন্য ঐচ্ছিক অ্যাকাউন্ট লাগবে। অ্যানোনিমাস চ্যাট অ্যাকাউন্ট ছাড়াই চলবে। আসল নাম বা ফোন নম্বর কখনো দেখানো হবে না।","This feature needs an optional account. Anonymous chat works without one. Your real name/phone are never shown.")}</p>
-  <button class="small-btn primary" onclick="document.getElementById('authModal').classList.add('open')">${L("লগইন / অ্যাকাউন্ট খুলুন","Log in / Create account")}</button></div>`;
+  box.innerHTML=`<div class="fcard"><h3>${L("সরাসরি শুরু হচ্ছে…","Starting directly…")}</h3>
+  <p class="mut">${L("লগইন লাগবে না। এক মুহূর্ত অপেক্ষা করুন।","No login needed. Please wait a moment.")}</p></div>`;
+  ensureGuest();
+}
+let guestPromise=null;
+async function ensureGuest(){
+  if(me){maybeAskNickname();return me}
+  if(guestPromise)return guestPromise;
+  if(!auth){msg(L("সার্ভিস লোড হয়নি। ইন্টারনেট দেখে পেজ রিফ্রেশ করুন।","Service did not load. Check internet and refresh."));return null}
+  guestPromise=(async()=>{
+    try{
+      await auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+      const cred=await auth.signInAnonymously();
+      me=cred.user;
+      await ensureProfile();
+      updateAccountBtn();maybeAskNickname();
+      if(el("socialView").classList.contains("open"))switchTab(curTab);
+      return me;
+    }catch(e){msg(errText(e));return null}
+    finally{guestPromise=null}
+  })();
+  return guestPromise;
+}
+function nicknameChosen(){
+  return myProfile&&(myProfile.nicknameSet===true||
+    (myProfile.nickname&&!/^Stranger-/.test(myProfile.nickname)));
+}
+function maybeAskNickname(){
+  if(me&&myProfile&&!nicknameChosen()&&el("socialView").classList.contains("open"))
+    el("nickModal").classList.add("open");
 }
 
 /* ---------- auth ---------- */
 function updateAccountBtn(){
-  el("accountBtn").textContent=me?("👤 "+((myProfile&&myProfile.nickname)||L("আমার অ্যাকাউন্ট","My account"))):L("লগইন","Login");
+  el("accountBtn").textContent="👤 "+((myProfile&&nicknameChosen()&&myProfile.nickname)||L("প্রোফাইল","Profile"));
   el("adminTab").style.display=isAdmin()?"":"none";
 }
-el("accountBtn").onclick=()=>{if(me)openSocial("profile");else el("authModal").classList.add("open")};
+el("accountBtn").onclick=()=>openSocial("profile");
+el("nickSave").onclick=async()=>{
+  const nick=clean(el("nickInput").value,30);
+  if(nick.length<2){el("nickMsg").innerHTML=`<div class="err">${L("ডাকনাম কমপক্ষে ২ অক্ষরের দিন।","Nickname must be at least 2 characters.")}</div>`;return}
+  if(!me)await ensureGuest();
+  if(!me)return;
+  try{
+    await db.collection("users").doc(me.uid).set({nickname:nick,nicknameSet:true,discoverable:true},{merge:true});
+    myProfile=Object.assign({},myProfile,{nickname:nick,nicknameSet:true,discoverable:true});
+    el("nickModal").classList.remove("open");updateAccountBtn();
+    toast(L("✅ শুরু হয়ে গেছে","✅ You're in"));
+    if(el("socialView").classList.contains("open"))switchTab(curTab);
+  }catch(e){el("nickMsg").innerHTML=`<div class="err">${errText(e)}</div>`}
+};
+el("nickInput").addEventListener("keydown",e=>{if(e.key==="Enter")el("nickSave").click()});
 async function ensureProfile(){
   if(!me)return;
   const ref=db.collection("users").doc(me.uid);
   const snap=await ref.get();
   if(!snap.exists){
     const nick="Stranger-"+me.uid.slice(0,5);
-    await ref.set({nickname:nick,district:"",upazila:"",area:"",interests:[],discoverable:true,suspended:false,createdAt:TS()});
-    myProfile={nickname:nick,district:"",upazila:"",area:"",interests:[],discoverable:true,suspended:false};
+    await ref.set({nickname:nick,nicknameSet:false,district:"",upazila:"",area:"",interests:[],discoverable:true,suspended:false,createdAt:TS()});
+    myProfile={nickname:nick,nicknameSet:false,district:"",upazila:"",area:"",interests:[],discoverable:true,suspended:false};
   }else myProfile=snap.data();
 }
 if(auth)auth.onAuthStateChanged(async u=>{
@@ -85,16 +126,23 @@ if(auth)auth.onAuthStateChanged(async u=>{
   if(el("socialView").classList.contains("open"))switchTab(curTab);
 });
 el("loginBtn").onclick=async()=>{authMsg("");if(!auth){authMsg(L("লগইন সার্ভিস লোড হয়নি। ইন্টারনেট দেখে পেজ রিফ্রেশ করুন।","Login service did not load. Check internet and refresh."));return}
-  try{await auth.signInWithEmailAndPassword(el("authEmail").value.trim(),el("authPass").value);
-    el("authModal").classList.remove("open");toast(L("✅ লগইন হয়েছে","✅ Logged in"))}
+  try{await auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+    await auth.signInWithEmailAndPassword(el("authEmail").value.trim(),el("authPass").value);
+    el("authModal").classList.remove("open");toast(L("✅ লগইন হয়েছে","✅ Logged in"));
+    openSocial(isAdmin()?"admin":"profile")}
   catch(e){authMsg(errText(e))}};
 el("signupBtn").onclick=async()=>{authMsg("");if(!auth){authMsg(L("লগইন সার্ভিস লোড হয়নি। ইন্টারনেট দেখে পেজ রিফ্রেশ করুন।","Login service did not load. Check internet and refresh."));return}
-  try{await auth.createUserWithEmailAndPassword(el("authEmail").value.trim(),el("authPass").value);
+  const em=el("authEmail").value.trim(),pw=el("authPass").value;
+  try{await auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+    if(me&&me.isAnonymous){
+      try{await me.linkWithCredential(firebase.auth.EmailAuthProvider.credential(em,pw))}
+      catch(e){
+        if((e.code||"").includes("email-already-in-use")||(e.code||"").includes("credential-already-in-use"))
+          await auth.signInWithEmailAndPassword(em,pw);
+        else throw e;
+      }
+    }else await auth.createUserWithEmailAndPassword(em,pw);
     el("authModal").classList.remove("open");toast(L("✅ অ্যাকাউন্ট তৈরি হয়েছে","✅ Account created"));openSocial("profile")}
-  catch(e){authMsg(errText(e))}};
-el("googleBtn").onclick=async()=>{authMsg("");if(!auth){authMsg(L("লগইন সার্ভিস লোড হয়নি। ইন্টারনেট দেখে পেজ রিফ্রেশ করুন।","Login service did not load. Check internet and refresh."));return}
-  try{await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider());
-    el("authModal").classList.remove("open");toast(L("✅ লগইন হয়েছে","✅ Logged in"))}
   catch(e){authMsg(errText(e))}};
 el("resetBtn").onclick=async()=>{authMsg("");if(!auth){authMsg(L("লগইন সার্ভিস লোড হয়নি। ইন্টারনেট দেখে পেজ রিফ্রেশ করুন।","Login service did not load. Check internet and refresh."));return}
   const em=el("authEmail").value.trim();
@@ -130,13 +178,17 @@ function renderProfile(){
   <button class="small-btn" id="pfLogout">${L("লগআউট","Log out")}</button>
   <button class="small-btn danger" id="pfDelete">${L("অ্যাকাউন্ট মুছুন","Delete account")}</button></div>
   </div>
+  <div class="fcard"><h3>${L("ইমেইল অ্যাকাউন্ট (ঐচ্ছিক)","Email account (optional)")}</h3>
+  <p class="mut">${me.isAnonymous?L("আপনি এখন গেস্ট হিসেবে সরাসরি ব্যবহার করছেন। চাইলে ইমেইল অ্যাকাউন্ট যোগ করতে পারেন; অ্যাডমিন এখান থেকে ইমেইল দিয়ে লগইন করবেন।","You are using it directly as a guest. You may optionally add an email account; the admin signs in with email here."):esc(me.email||"")}</p>
+  ${me.isAnonymous?`<button class="small-btn" id="emailLoginBtn">${L("অ্যাডমিন / ইমেইল লগইন","Admin / email login")}</button>`:""}
+  </div>
   <div class="fcard"><h3>${L("মতামত পাঠান","Send feedback")}</h3>
   <textarea id="fbText" rows="3" maxlength="1000" placeholder="${L("আপনার মতামত লিখুন…","Write your feedback…")}"></textarea>
   <button class="small-btn primary" id="fbSend">${L("পাঠান","Send")}</button></div>`;
   el("pfSave").onclick=async()=>{
     const nick=clean(el("pfNick").value,30);
     if(nick.length<2){msg(L("ডাকনাম কমপক্ষে ২ অক্ষরের দিন।","Nickname must be at least 2 characters."));return}
-    const data={nickname:nick,district:el("pfDist").value,upazila:clean(el("pfUpa").value,40),
+    const data={nickname:nick,nicknameSet:true,district:el("pfDist").value,upazila:clean(el("pfUpa").value,40),
       area:el("pfArea").value,discoverable:el("pfDisc").checked,
       interests:el("pfInt").value.split(",").map(x=>clean(x,30)).filter(Boolean).slice(0,10)};
     try{await db.collection("users").doc(me.uid).set(data,{merge:true});
@@ -149,6 +201,8 @@ function renderProfile(){
     try{await db.collection("users").doc(me.uid).delete();await me.delete();
       closeSocial();toast(L("অ্যাকাউন্ট মুছে ফেলা হয়েছে","Account deleted"))}
     catch(e){msg(errText(e))}};
+  const emailBtn=el("emailLoginBtn");
+  if(emailBtn)emailBtn.onclick=()=>el("authModal").classList.add("open");
   el("fbSend").onclick=async()=>{
     const t=clean(el("fbText").value,1000);if(!t)return;
     try{await db.collection("feedback").add({uid:me.uid,text:t,createdAt:TS()});
@@ -298,8 +352,8 @@ async function renderConfessions(){
   </div>
   <div id="cfList"><div class="fcard"><p class="mut">${L("লোড হচ্ছে…","Loading…")}</p></div></div>`;
   el("cfSubmit").onclick=async()=>{
-    if(!me){el("authModal").classList.add("open");
-      toast(L("Confession জমা দিতে লগইন করুন। নাম দেখা যাবে না।","Log in to submit. Your name won't be shown."));return}
+    if(!me)await ensureGuest();
+    if(!me)return;
     if(myProfile&&myProfile.suspended){msg(L("আপনার অ্যাকাউন্ট স্থগিত আছে।","Your account is suspended."));return}
     const t=clean(el("cfText").value,2000);
     if(t.length<10){msg(L("কমপক্ষে ১০ অক্ষর লিখুন।","Write at least 10 characters."));return}
@@ -336,8 +390,9 @@ async function loadConfList(){
       </div><div id="comments-${x.id}"></div></div>`).join("");
     list.querySelectorAll("[data-like]").forEach(b=>b.onclick=()=>toggleLike(b.dataset.like));
     list.querySelectorAll("[data-comments]").forEach(b=>b.onclick=()=>toggleComments(b.dataset.comments));
-    list.querySelectorAll("[data-report-conf]").forEach(b=>b.onclick=()=>{
-      if(!me){el("authModal").classList.add("open");return}reportItem("confession",b.dataset.reportConf)});
+    list.querySelectorAll("[data-report-conf]").forEach(b=>b.onclick=async()=>{
+      if(!me)await ensureGuest();
+      if(me)reportItem("confession",b.dataset.reportConf)});
     list.querySelectorAll("[data-share-conf]").forEach(b=>b.onclick=()=>{
       const x=items.find(i=>i.id===b.dataset.shareConf);
       shareSite(L("একটি অ্যানোনিমাস Confession: ","An anonymous confession: ")+
@@ -345,7 +400,8 @@ async function loadConfList(){
   }catch(e){list.innerHTML="";msg(errText(e))}
 }
 async function toggleLike(id){
-  if(!me){el("authModal").classList.add("open");return}
+  if(!me)await ensureGuest();
+  if(!me)return;
   const ref=db.collection("confessions").doc(id);
   const likeRef=ref.collection("likes").doc(me.uid);
   try{
@@ -372,7 +428,8 @@ async function toggleComments(id){
        <input id="cm-${id}" maxlength="500" placeholder="${L("মন্তব্য লিখুন…","Write a comment…")}" style="flex:1;margin:0">
        <button class="small-btn primary" id="cmBtn-${id}">${L("পাঠান","Send")}</button></div></div>`;
     el("cmBtn-"+id).onclick=async()=>{
-      if(!me){el("authModal").classList.add("open");return}
+      if(!me)await ensureGuest();
+      if(!me)return;
       const t=clean(el("cm-"+id).value,500);if(!t)return;
       try{await db.collection("confessions").doc(id).collection("comments")
         .add({uid:me.uid,nickname:(myProfile&&myProfile.nickname)||"Stranger",text:t,createdAt:TS()});

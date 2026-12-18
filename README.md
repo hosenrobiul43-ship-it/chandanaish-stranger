@@ -12,3 +12,8 @@ Connect Anonymously. Discover People. Build Connections.
 Built by Robiul Hosen — BSS (Hons.) Political Science, Chittagong College; Instructor, Propel Coaching Center.
 
 Live: https://hosenrobiul43-ship-it.github.io/chandanaish-stranger/
+
+
+## Phase 2 (2026-12-18)
+Live: https://chandanaish-stranger.netlify.app
+Optional accounts (email/password + Google), Find Friends, Anonymous Confession (moderated), Admin dashboard, share options. Firebase project: chandanaish-stranger (Spark). IMPORTANT: publish firestore.rules in Firebase Console (Firestore > Rules) for Phase 2 data features to work; add chandanaish-stranger.netlify.app to Auth authorized domains if Google sign-in asks.

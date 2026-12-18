@@ -1,0 +1,138 @@
+rules_version = '2';
+// Chandanaish Stranger — Firestore security rules.
+// Publish in Firebase Console: Firestore Database > Rules > paste > Publish.
+// Project: chandanaish-stranger
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isAdmin() {
+      return signedIn() && request.auth.token.email == 'hosenrobiul43@gmail.com';
+    }
+    function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
+    function str(v, max) { return v is string && v.size() <= max; }
+
+    // ---- user profiles (nickname/area/interests only, never email/phone) ----
+    match /users/{uid} {
+      // Discover: any signed-in user can read profiles; admin too.
+      allow read: if signedIn();
+      allow create: if isOwner(uid)
+        && str(request.resource.data.nickname, 30)
+        && request.resource.data.suspended == false;
+      // Owner can edit own profile but cannot unsuspend themselves.
+      allow update: if isAdmin()
+        || (isOwner(uid)
+            && str(request.resource.data.nickname, 30)
+            && request.resource.data.suspended == resource.data.suspended);
+      allow delete: if isOwner(uid) || isAdmin();
+
+      match /blocks/{blockedUid} {
+        allow read, write: if isOwner(uid);
+      }
+    }
+
+    // ---- friend requests: id is "{from}_{to}" ----
+    match /friendRequests/{reqId} {
+      allow read: if signedIn()
+        && (resource.data.from == request.auth.uid
+            || resource.data.to == request.auth.uid || isAdmin());
+      allow create: if signedIn()
+        && request.resource.data.from == request.auth.uid
+        && request.resource.data.to != request.auth.uid
+        && request.resource.data.status == 'pending'
+        && reqId == request.auth.uid + '_' + request.resource.data.to;
+      // Only the receiver can accept; either side can delete (reject/unfriend).
+      allow update: if signedIn()
+        && resource.data.to == request.auth.uid
+        && resource.data.status == 'pending'
+        && request.resource.data.status == 'accepted'
+        && request.resource.data.from == resource.data.from
+        && request.resource.data.to == resource.data.to;
+      allow delete: if signedIn()
+        && (resource.data.from == request.auth.uid
+            || resource.data.to == request.auth.uid || isAdmin());
+    }
+
+    // ---- private messages between accepted friends ----
+    // chatId is the two uids sorted, joined with "_".
+    function areFriends(a, b) {
+      return (exists(/databases/$(database)/documents/friendRequests/$(a + '_' + b))
+              && get(/databases/$(database)/documents/friendRequests/$(a + '_' + b)).data.status == 'accepted')
+          || (exists(/databases/$(database)/documents/friendRequests/$(b + '_' + a))
+              && get(/databases/$(database)/documents/friendRequests/$(b + '_' + a)).data.status == 'accepted');
+    }
+    match /friendChats/{chatId}/messages/{msgId} {
+      allow read: if signedIn()
+        && (chatId.split('_')[0] == request.auth.uid
+            || chatId.split('_')[1] == request.auth.uid);
+      allow create: if signedIn()
+        && request.resource.data.sender == request.auth.uid
+        && str(request.resource.data.text, 1000)
+        && (chatId.split('_')[0] == request.auth.uid
+            || chatId.split('_')[1] == request.auth.uid)
+        && areFriends(chatId.split('_')[0], chatId.split('_')[1]);
+      allow update, delete: if false;
+    }
+
+    // ---- anonymous confessions: moderation before public ----
+    match /confessions/{confId} {
+      // Public can read approved only; author sees own; admin sees all.
+      allow read: if resource.data.status == 'approved'
+        || isAdmin()
+        || (signedIn() && resource.data.authorUid == request.auth.uid);
+      allow create: if signedIn()
+        && request.resource.data.authorUid == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.likeCount == 0
+        && request.resource.data.commentCount == 0
+        && str(request.resource.data.text, 2000)
+        && request.resource.data.category in [
+             'Love & Relationships', 'Friendship', 'Education',
+             'Personal Thoughts', 'Life Stories', 'Funny Moments',
+             'Social Issues', 'Other'];
+      // Admin moderates. Signed-in users may only bump counters by 1.
+      allow update: if isAdmin()
+        || (signedIn()
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['likeCount', 'commentCount'])
+            && request.resource.data.status == resource.data.status
+            && request.resource.data.text == resource.data.text);
+      allow delete: if isAdmin();
+
+      match /likes/{uid} {
+        allow read: if true;
+        allow create, delete: if isOwner(uid);
+        allow update: if false;
+      }
+      match /comments/{commentId} {
+        allow read: if get(/databases/$(database)/documents/confessions/$(confId)).data.status == 'approved'
+          || isAdmin();
+        allow create: if signedIn()
+          && request.resource.data.uid == request.auth.uid
+          && str(request.resource.data.text, 500)
+          && str(request.resource.data.nickname, 30)
+          && get(/databases/$(database)/documents/confessions/$(confId)).data.status == 'approved';
+        allow update: if false;
+        allow delete: if isAdmin()
+          || (signedIn() && resource.data.uid == request.auth.uid);
+      }
+    }
+
+    // ---- reports: signed-in create, admin only read/review ----
+    match /reports/{reportId} {
+      allow create: if signedIn()
+        && request.resource.data.reporterUid == request.auth.uid
+        && request.resource.data.status == 'open'
+        && str(request.resource.data.reason, 500);
+      allow read, update, delete: if isAdmin();
+    }
+
+    // ---- feedback: signed-in create, admin only read ----
+    match /feedback/{feedbackId} {
+      allow create: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && str(request.resource.data.text, 1000);
+      allow read, update, delete: if isAdmin();
+    }
+  }
+}

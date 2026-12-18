@@ -23,7 +23,7 @@ matched:"✅ সংযুক্ত হয়েছেন! ভদ্রভাব�
 you_left:"চ্যাট শেষ হয়েছে।",reported:"⚠ রিপোর্ট করা হয়েছে। ওই ব্যক্তির সঙ্গে আবার ম্যাচ হবে না।",stranger:"অচেনা বন্ধু",
 hidden:"[লুকানো হয়েছে]",need_dist:"আগে জেলা বেছে নিন।",need_upa:"উপজেলার নাম লিখুন।",
 status_conn:"সংযুক্ত · পরিচয় গোপন",status_left:"বিচ্ছিন্ন",
-banner_wait:"💬 কেউ একজন চ্যাটের জন্য অপেক্ষা করছে!",banner_join:"এখনই যোগ দিন",waiting_now:n=>`⏳ এখন ${n} জন চ্যাটের জন্য অপেক্ষা করছে`},
+banner_wait:"💬 কেউ একজন চ্যাটের জন্য অপেক্ষা করছে!",banner_join:"এখনই যোগ দিন",waiting_now:n=>`⏳ এখন ${n} জন চ্যাটের জন্য অপেক্ষা করছে`,bot_btn:"🤖 সঙ্গী বটের সঙ্গে কথা বলুন",bot_note:"কেউ না থাকলে আমাদের সহকারী বটের সঙ্গে গল্প করতে পারেন। আসল মানুষ এলেই অটোমেটিক ম্যাচ হয়ে যাবে।",bot_name:"🤖 সঙ্গী বট",bot_status:"সাইটের সহকারী বট — মানুষ নয়",bot_found:"🎉 আসল মানুষ পাওয়া গেছে! এখন তার সঙ্গে সংযুক্ত হচ্ছেন…"},
 en:{nav_features:"Features",nav_safety:"Safety",nav_about:"About",
 hero_h:'Meet people across Bangladesh,<br><span class="g">talk without fear.</span>',
 hero_tag:"Stay anonymous, connect freely. A Chandanaish-centric community, open to all of Bangladesh.",
@@ -68,7 +68,7 @@ matched:"✅ Connected! Be polite. Never share phone number or address.",partner
 you_left:"Chat ended.",reported:"⚠ Reported. You will not match with that person again.",stranger:"Stranger",
 hidden:"[hidden]",need_dist:"Please choose a district first.",need_upa:"Please write your upazila.",
 status_conn:"Connected · Anonymous",status_left:"Disconnected",
-banner_wait:"💬 Someone is waiting to chat!",banner_join:"Join now",waiting_now:n=>`⏳ ${n} waiting to chat now`}};
+banner_wait:"💬 Someone is waiting to chat!",banner_join:"Join now",waiting_now:n=>`⏳ ${n} waiting to chat now`,bot_btn:"🤖 Chat with the assistant bot",bot_note:"Nobody around? Chat with our assistant bot. You will auto-match when a real person arrives.",bot_name:"🤖 Assistant Bot",bot_status:"Site assistant bot — not a human",bot_found:"🎉 A real person found! Connecting you now…"}};
 let lang=localStorage.getItem("cs_lang")||"bn";
 const T=k=>{const v=(I18N[lang]&&I18N[lang][k]);return v!==undefined?v:(I18N.bn[k]!==undefined?I18N.bn[k]:k)};
 function applyLang(){document.documentElement.lang=lang;$$("[data-i]").forEach(el=>{const v=I18N[lang][el.dataset.i];if(v!==undefined)el.innerHTML=v});
@@ -133,7 +133,7 @@ function connect(){
       done=true;client=c;connecting=false;
       client.subscribe([topic.inbox(myId),`${NS}/presence/+`,`${NS}/wait/+/+`]);
       heartbeatPresence();updateOnlineLine();
-      if(state==="waiting")joinPool();
+      if(state==="waiting"||state==="bot")joinPool();
     });
     c.on("message",(t,p)=>{if(client===c)onMessage(t,p)});
     c.on("offline",()=>{if(client===c)updateOnlineLine()});
@@ -169,8 +169,12 @@ async function startWaiting(){
   $("#waitView").classList.add("open");$("#chatView").classList.remove("open");
   $("#waitSub").textContent=T("wait_pool")(T("pool_"+pref));
   $("#widenBtn").style.display="none";
-  clearTimeout(waitTimer);
+  clearTimeout(waitTimer);clearTimeout(botOfferTimer);
+  const bb=$("#botBtn"),bn=$("#botNote");if(bb)bb.style.display="none";if(bn)bn.style.display="none";
   if(pref!=="anyone")waitTimer=setTimeout(()=>{if(state==="waiting")$("#widenBtn").style.display="block"},8000);
+  botOfferTimer=setTimeout(()=>{if(state==="waiting"){const b2=$("#botBtn"),n2=$("#botNote");
+    if(b2){b2.textContent=T("bot_btn");b2.style.display="block"}
+    if(n2){n2.textContent=T("bot_note");n2.style.display="block"}}},12000);
   startWaitClock();
   if(client&&client.connected)joinPool();
 }
@@ -188,13 +192,13 @@ function startWaitClock(){
 function joinPool(){
   waiters.clear();
   client.subscribe(`${NS}/wait/${pool}/+`);
-  const beat=()=>{if(state==="waiting")pub(topic.wait(pool,myId),{id:myId,ts:Date.now(),label:myLabel,pool,pref},{retain:true})};
+  const beat=()=>{if(state==="waiting"||state==="bot")pub(topic.wait(pool,myId),{id:myId,ts:Date.now(),label:myLabel,pool,pref},{retain:true})};
   beat();clearInterval(joinPool._t);joinPool._t=setInterval(beat,5000);
 }
 function leavePool(){clearInterval(joinPool._t);
   if(client){pub(topic.wait(pool,myId),"",{retain:true});client.unsubscribe(`${NS}/wait/${pool}/+`)}}
 function tryInvite(){
-  if(state!=="waiting"||inviteTo)return;
+  if((state!=="waiting"&&state!=="bot")||inviteTo)return;
   const now=Date.now();
   const cands=[...waiters.values()].filter(w=>w.id!==myId&&now-w.ts<20000&&!blocked.has(w.id)
     &&!(w.id===lastPartner&&now-lastPartnerAt<60000));
@@ -202,14 +206,14 @@ function tryInvite(){
   const target=cands.sort((a,b)=>a.ts-b.ts)[0];
   inviteTo=target.id;
   makeKeys().then(pubJwk=>{
-    if(state!=="waiting"||inviteTo!==target.id)return;
+    if((state!=="waiting"&&state!=="bot")||inviteTo!==target.id)return;
     sendTo(target.id,{t:"invite",pool,label:myLabel,pub:pubJwk});
     clearTimeout(inviteTimer);
     inviteTimer=setTimeout(()=>{if(inviteTo===target.id){inviteTo=null;tryInvite()}},4000);
   });
 }
 async function onInvite(m){
-  if(state!=="waiting"||m.pool!==pool||blocked.has(m.from))return;
+  if((state!=="waiting"&&state!=="bot")||m.pool!==pool||blocked.has(m.from))return;
   if(inviteTo&&m.from>myId)return; /* tie-break: smaller id initiates, larger accepts */
   inviteTo=m.from;clearTimeout(inviteTimer);
   const pubJwk=await makeKeys();await deriveKey(m.pub);
@@ -217,18 +221,20 @@ async function onInvite(m){
   beginChat(m.from,m.label);
 }
 async function onAccept(m){
-  if(state!=="waiting"||inviteTo!==m.from)return;
+  if((state!=="waiting"&&state!=="bot")||inviteTo!==m.from)return;
   clearTimeout(inviteTimer);await deriveKey(m.pub);
   beginChat(m.from,m.label);
 }
 function beginChat(pid,label){
+  const fromBot=(state==="bot");
   partnerId=pid;partnerLabel=label||"";state="chatting";inviteTo=null;lastSeen=Date.now();
+  clearTimeout(botOfferTimer);$("#reportBtn").style.display="";
   sendSeq=0;recvSeq=1;recvBuffer.clear();clearTimeout(recvFlushTimer);
   leavePool();$("#waitView").classList.remove("open");$("#chatView").classList.add("open");
   $("#partnerLabel").textContent=T("stranger")+(partnerLabel?" · "+partnerLabel:"");
   $("#chatStatus").textContent=T("status_conn");
   $("#msgs").querySelectorAll(".bub,.sys").forEach(e=>e.remove());
-  addSys(T("matched"));$("#msgInput").focus();
+  if(fromBot)addSys(T("bot_found"));addSys(T("matched"));$("#msgInput").focus();
   clearInterval(pingTimer);
   pingTimer=setInterval(()=>{if(state!=="chatting")return;
     sendTo(partnerId,{t:"ping"});
@@ -241,6 +247,10 @@ function partnerGone(){
   lastPartner=partnerId;lastPartnerAt=Date.now();
 }
 function endChat(next){
+  if(state==="bot"){leavePool();clearTimeout(botOfferTimer);
+    if(next){startWaiting()}
+    else{state="idle";$("#chatView").classList.remove("open");$("#waitView").classList.remove("open");toast(T("you_left"))}
+    return}
   if(partnerId&&(state==="chatting"))sendTo(partnerId,{t:"bye"});
   lastPartner=partnerId;lastPartnerAt=Date.now();
   clearInterval(pingTimer);partnerId=null;aesKey=null;
@@ -280,8 +290,10 @@ function handleIncoming(m){
     recvBuffer.delete(recvSeq);enqueueMsg(()=>renderIncoming(mm));recvSeq++}
 }
 async function sendMessage(){
-  const inp=$("#msgInput");let text=inp.value.trim();if(!text||state!=="chatting")return;
+  const inp=$("#msgInput");let text=inp.value.trim();
+  if(!text||(state!=="chatting"&&state!=="bot"))return;
   text=filterText(text);inp.value="";inp.style.height="auto";
+  if(state==="bot"){enqueueMsg(async()=>{addBubble(text,true)});botReply(text);return}
   const pid=partnerId,seq=++sendSeq;
   enqueueMsg(async()=>{
     addBubble(text,true);
@@ -343,13 +355,14 @@ $("#startBtn").onclick=()=>{
   if(pref==="upazila"&&!$("#upaInput").value.trim()){toast(T("need_upa"));return}
   connect();startWaiting();
 };
-$("#cancelWait").onclick=()=>{leavePool();state="idle";$("#waitView").classList.remove("open")};
+$("#cancelWait").onclick=()=>{leavePool();clearTimeout(botOfferTimer);state="idle";$("#waitView").classList.remove("open")};
 $("#widenBtn").onclick=()=>{leavePool();pref="anyone";
   $$(".pref").forEach(x=>x.classList.toggle("on",x.dataset.pref==="anyone"));
   $("#areaBox").style.display="none";$("#locBox").style.display="none";startWaiting()};
 $("#nextBtn").onclick=()=>endChat(true);
 $("#endBtn").onclick=()=>endChat(false);
 $("#reportBtn").onclick=()=>{
+  if(state==="bot")return;
   if(partnerId){blocked.add(partnerId);localStorage.setItem("cs_blocked",JSON.stringify([...blocked].slice(-200)))}
   toast(T("reported"));endChat(true);
 };
@@ -365,7 +378,7 @@ $$("[data-close]").forEach(b=>b.onclick=()=>b.closest(".modal").classList.remove
 $$(".modal").forEach(m=>m.addEventListener("click",e=>{if(e.target===m)m.classList.remove("open")}));
 window.addEventListener("beforeunload",()=>{
   if(state==="chatting"&&partnerId)sendTo(partnerId,{t:"bye"});
-  if(state==="waiting")pub(topic.wait(pool,myId),"",{retain:true});
+  if(state==="waiting"||state==="bot")pub(topic.wait(pool,myId),"",{retain:true});
   pub(topic.presence(myId),"",{retain:true});
 });
 /* ---------- waiting banner + live waiting count ---------- */
@@ -381,7 +394,7 @@ function hideBanner(cooldown){const b=$("#waitBanner");if(b)b.classList.remove("
   if(cooldown)bannerCooldownUntil=Date.now()+30000}
 function maybeShowBanner(w){
   if(!w||w.id===myId||blocked.has(w.id))return;
-  if(state==="waiting"||state==="chatting")return;
+  if(state==="waiting"||state==="chatting"||state==="bot")return;
   if(Date.now()-w.ts>15000)return; /* stale retained message */
   if(bannerFor||Date.now()<bannerCooldownUntil)return;
   bannerFor=w;
@@ -422,6 +435,115 @@ setInterval(()=>{const now=Date.now();
   if(bannerFor&&!globalWaiters.has(bannerFor.id))hideBanner(false);
   updateWaitingLine()},5000);
 applyLang();connect();
+
+
+/* ---------- disclosed assistant bot (not a human) ---------- */
+let botOfferTimer=null,botTurns=0,botLang="bn";
+function openBot(){
+  if(state!=="waiting")return;
+  state="bot";botTurns=0;
+  $("#waitView").classList.remove("open");$("#chatView").classList.add("open");
+  $("#partnerLabel").textContent=T("bot_name");
+  $("#chatStatus").textContent=T("bot_status");
+  $("#reportBtn").style.display="none";
+  $("#msgs").querySelectorAll(".bub,.sys").forEach(e=>e.remove());
+  addSys(lang==="bn"?"🤖 আমি সঙ্গী বট — এই সাইটের সহকারী বট, মানুষ নই। আসল মানুষ এলেই অটোমেটিক তার সঙ্গে ম্যাচ হয়ে যাবে।":"🤖 I am the assistant bot of this site — not a human. You will auto-match when a real person arrives.");
+  botSay(lang==="bn"?"হ্যালো! 👋 আমি সঙ্গী বট। এখন অনলাইনে কেউ নেই, তাই আমি গল্প করতে এলাম। কেমন আছেন?":"Hello! 👋 I am the assistant bot. Nobody is online right now, so I came to chat. How are you?");
+  $("#msgInput").focus();
+}
+function botSay(text){
+  const delay=700+Math.min(1600,text.length*18)+Math.random()*500;
+  setTimeout(()=>{if(state!=="bot")return;
+    $("#typing").style.display="block";scrollMsgs();
+    setTimeout(()=>{if(state!=="bot")return;
+      $("#typing").style.display="none";
+      enqueueMsg(async()=>{if(state==="bot")addBubble(text,false)});
+    },delay);
+  },350);
+}
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+function botBrain(raw){
+  const t=raw.toLowerCase();
+  const en=/[a-z]{3,}/.test(t)&&!/[\u0980-\u09ff]/.test(t);
+  botLang=en?"en":"bn";botTurns++;
+  const has=(...ws)=>ws.some(w=>t.includes(w));
+  if(has("মানুষ","human","real person","তুমি কি মানুষ","are you human","are you real","bot","বট"))
+    return en?"I am a bot — the site's assistant bot, not a human. I keep you company until a real person arrives, then you auto-match with them. 🙂"
+             :"আমি একটা বট — এই সাইটের সহকারী বট, মানুষ নই। আসল মানুষ না আসা পর্যন্ত আমি সঙ্গ দিচ্ছি, এলেই অটোমেটিক ম্যাচ হয়ে যাবে। 🙂";
+  if(has("নম্বর","phone","number","ঠিকানা","address","facebook","whatsapp","imo","telegram"))
+    return en?"Please never share your phone number, address or social accounts here — they get hidden automatically for your safety. 🔒"
+             :"ফোন নম্বর, ঠিকানা বা সোশ্যাল অ্যাকাউন্ট এখানে শেয়ার করবেন না — নিরাপত্তার জন্য এগুলো অটোমেটিক লুকিয়ে দেওয়া হয়। 🔒";
+  if(has("টাকা","money","bkash","বিকাশ","নগদ"))
+    return en?"Never send money to anyone you meet here. Stay safe! 🛡️":"এখানে পরিচিত কাউকে টাকা পাঠাবেন না। সাবধানে থাকুন! 🛡️";
+  if(has("কেমন আছ","kemon","how are you","ki obostha","কি অবস্থা"))
+    return en?pick(["I am doing great, thanks! How about you? 😊","All good here! How is your day going?"])
+             :pick(["আমি ভালো আছি, ধন্যবাদ! 😊 আপনি কেমন আছেন?","ভালোই চলছে! আপনার দিন কেমন যাচ্ছে?"]);
+  if(has("ভালো","valo","good","fine","alhamdulillah","আলহামদুলিল্লাহ"))
+    return en?pick(["Glad to hear that! 😊 Where are you from?","Nice! What do you like to do in your free time?"])
+             :pick(["শুনে ভালো লাগলো! 😊 আপনি কোথা থেকে বলছেন?","বাহ! অবসরে কী করতে ভালো লাগে আপনার?"]);
+  if(has("চন্দনাইশ","chandanaish","বরমা","দোহাজারী","সাতবাড়িয়া","চট্টগ্রাম","chattogram","chittagong"))
+    return en?"Oh nice, our own area! 🏡 Chandanaish is the heart of this site. Which part are you from?"
+             :"ওহ, আমাদের নিজের এলাকা! 🏡 চন্দনাইশই এই সাইটের প্রাণ। আপনি কোন এলাকার?";
+  if(has("ঢাকা","dhaka","খুলনা","রাজশাহী","সিলেট","বরিশাল","রংপুর","কুমিল্লা","কক্সবাজার"))
+    return en?"Nice place! This site is for all of Bangladesh, with Chandanaish at its heart. 🇧🇩"
+             :"সুন্দর জায়গা! এই সাইট সারা বাংলাদেশের জন্য, কেন্দ্রে চন্দনাইশ। 🇧🇩";
+  if(has("নাম","name","তুমি কে","who are you","কে তুমি"))
+    return en?"I am Songi Bot, the assistant bot of Chandanaish Stranger — not a human. And your identity stays secret here, no name needed. 🤖"
+             :"আমি সঙ্গী বট, Chandanaish Stranger-এর সহকারী বট — মানুষ নই। আর এখানে আপনার পরিচয় গোপনই থাকবে, নাম লাগবে না। 🤖";
+  if(has("কী কর","কি কর","ki kor","what are you doing","করছো","করছ"))
+    return en?"Just waiting with you for a real person to arrive. Meanwhile, tell me — tea or coffee? ☕"
+             :"আপনার সঙ্গে আসল মানুষের অপেক্ষা করছি। এর মধ্যে বলুন তো — চা না কফি? ☕";
+  if(has("চা","tea","কফি","coffee"))
+    return en?"Good choice! ☕ A cup of tea and a good chat — perfect combo."
+             :"দারুণ পছন্দ! ☕ এক কাপ চা আর ভালো আড্ডা — পারফেক্ট।";
+  if(has("খেলা","football","cricket","ক্রিকেট","ফুটবল","game"))
+    return en?"Sports fan! ⚽🏏 Football or cricket — which one wins for you?"
+             :"খেলার ভক্ত! ⚽🏏 ফুটবল না ক্রিকেট — কোনটা বেশি পছন্দ?";
+  if(has("গান","music","song","সিনেমা","movie","film"))
+    return en?"Nice taste! 🎵 Music makes waiting easier, right?"
+             :"ভালো রুচি! 🎵 গান শুনলে অপেক্ষা সহজ হয়ে যায়, তাই না?";
+  if(has("পড়া","study","student","ছাত্র","কলেজ","college","স্কুল","school","পরীক্ষা","exam"))
+    return en?"Study life is tough but worth it. 📚 Which class/year are you in?"
+             :"পড়াশোনার জীবন কষ্টের হলেও মূল্যবান। 📚 কোন ক্লাসে/বর্ষে পড়েন?";
+  if(has("কাজ","job","চাকরি","ব্যবসা","business","work"))
+    return en?"Hardworking people build everything. 💪 How was work today?"
+             :"পরিশ্রমী মানুষরাই সব গড়ে। 💪 আজ কাজ কেমন গেল?";
+  if(has("জোক","joke","হাসি","funny","মজা"))
+    return en?pick(["Why did the phone go to the doctor? It had a virus! 😄","I told my computer I needed a break — now it will not stop showing me KitKat ads. 😄"])
+             :pick(["শিক্ষক: বলো তো, সবচেয়ে দ্রুত কী? ছাত্র: ভাবনা স্যার, চোখের পলকেই চলে আসে! 😄","এক লোক ডাক্তারের কাছে গেল: স্যার, আমি সব ভুলে যাই। ডাক্তার: কবে থেকে? লোক: কী কবে থেকে? 😄"]);
+  if(has("বন্ধু","friend","find friends","confession","কনফেশন","কীভাবে","কিভাবে","how","help","সাহায্য"))
+    return en?"Quick guide: Start Chatting matches you with a stranger. Find Friends lets you add friends and chat. Confession lets you share thoughts anonymously (moderated). Invite friends with the Share button so more people come online! 📲"
+             :"ছোট্ট গাইড: চ্যাট শুরু করলে অচেনা কারো সঙ্গে ম্যাচ হবে। Find Friends-এ বন্ধু যোগ করে চ্যাট করা যায়। Confession-এ নাম গোপনে মনের কথা লেখা যায় (মডারেশন হয়)। শেয়ার বাটনে বন্ধুদের ডাকলে আরও মানুষ অনলাইনে আসবে! 📲";
+  if(has("বিরক্ত","boring","bore","একা","lonely","sad","মন খারাপ","কষ্ট"))
+    return en?"Sorry you feel that way. 🌸 I am here to chat, and a real person may arrive any moment. Want a joke?"
+             :"শুনে খারাপ লাগলো। 🌸 আমি আছি গল্প করার জন্য, আসল মানুষও যেকোনো মুহূর্তে আসতে পারে। একটা জোক শুনবেন?";
+  if(has("ধন্যবাদ","thank","shukriya"))
+    return en?"You are most welcome! 😊":"আপনাকে স্বাগতম! 😊";
+  if(has("বাই","bye","আল্লাহ হাফেজ","allah hafez","যাই","ঘুম"))
+    return en?"Allah Hafez! 👋 Come back anytime.":"আল্লাহ হাফেজ! 👋 আবার আসবেন কিন্তু।";
+  if(has("হাই","হ্যালো","hello","hi","hey","আসসালামু","salam","সালাম"))
+    return en?pick(["Hello hello! 👋 How is your day?","Hey there! 😊 Where are you chatting from?"])
+             :pick(["হ্যালো হ্যালো! 👋 দিন কেমন যাচ্ছে?","আসসালামু আলাইকুম! 😊 কোথা থেকে চ্যাট করছেন?"]);
+  if(has("হ্যাঁ","হুম","hm","yes","ok","ঠিক","আচ্ছা","accha"))
+    return en?pick(["Great! Tell me something about yourself — hobbies? 😊","Nice. Tea or coffee person? ☕","Okay! Football or cricket? ⚽"])
+             :pick(["বাহ! নিজের সম্পর্কে কিছু বলুন — শখ কী? 😊","আচ্ছা, চা-খোর না কফি-খোর? ☕","ঠিক আছে! ফুটবল না ক্রিকেট? ⚽"]);
+  if(has("না","no","na "))
+    return en?"No problem at all. 🙂 We can talk about anything — or just wait together for a real person."
+             :"কোনো সমস্যা নেই। 🙂 যেকোনো বিষয়ে গল্প করা যায় — অথবা একসঙ্গে আসল মানুষের অপেক্ষা করি।";
+  if(t.includes("?")||has("কেন","কী","কি ","কখন","কোথায়","why","what","when","where"))
+    return en?"Good question! I am a simple bot, so I may not know everything — but a real person will match with you soon. Meanwhile, ask me for a joke or site help. 🤖"
+             :"ভালো প্রশ্ন! আমি সাধারণ একটা বট, সব জানি না — তবে আসল মানুষ শীঘ্রই ম্যাচ হবে। এর মধ্যে জোক বা সাইটের সাহায্য চাইতে পারেন। 🤖";
+  return en?pick(["Interesting! Tell me more. 😊","Hmm, I see. And then?","That sounds nice! What else is new?","Got it! By the way, where are you from?","Ha, nice one! 😄 What do you do for fun?"])
+           :pick(["মজার তো! আরও বলুন। 😊","হুম, বুঝলাম। তারপর?","শুনতে ভালো লাগছে! আর কী খবর?","আচ্ছা! যাই হোক, আপনি কোথাকার?","হা হা, দারুণ! 😄 অবসরে কী করেন?"]);
+}
+function botReply(text){
+  const reply=botBrain(text);
+  botSay(reply);
+  if(botTurns===4)setTimeout(()=>{if(state==="bot")botSay(botLang==="en"
+    ?"Tip: share the site link with friends — the more people online, the faster real matches happen! 📲"
+    :"টিপস: বন্ধুদের সাইটের লিংক শেয়ার করুন — যত বেশি মানুষ অনলাইনে, তত দ্রুত আসল ম্যাচ হবে! 📲")},2600);
+}
+const _botBtn=$("#botBtn");if(_botBtn)_botBtn.onclick=openBot;
 
 /* ---------- PWA install ---------- */
 if("serviceWorker" in navigator&&location.protocol.startsWith("http")){

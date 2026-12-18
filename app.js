@@ -99,7 +99,7 @@ let client=null,state="idle",pref="anyone",pool="anyone",partnerId=null,partnerL
 let waiters=new Map(),presence=new Map(),blocked=new Set(JSON.parse(localStorage.getItem("cs_blocked")||"[]"));
 let lastPartner=null,lastPartnerAt=0,inviteTo=null,inviteTimer=null,waitTimer=null,pingTimer=null,lastSeen=0,typingTimer=null,myLabel="";
 const topic={presence:id=>`${NS}/presence/${id}`,inbox:id=>`${NS}/inbox/${id}`,wait:(p,id)=>`${NS}/wait/${p}/${id}`};
-function toast(m){const t=$("#toast");t.textContent=m;t.classList.add("show");setTimeout(()=>t.classList.remove("show"),3200)}
+function toast(m){const t=$("#toast");t.textContent=m;t.classList.add("show");setTimeout(()=>t.classList.remove("show"),2400)}
 function pub(t,obj,opts){if(client&&client.connected)client.publish(t,typeof obj==="string"?obj:JSON.stringify(obj),opts||{})}
 function sendTo(id,obj){pub(topic.inbox(id),Object.assign({from:myId},obj))}
 
@@ -223,6 +223,7 @@ async function onAccept(m){
 }
 function beginChat(pid,label){
   partnerId=pid;partnerLabel=label||"";state="chatting";inviteTo=null;lastSeen=Date.now();
+  sendSeq=0;recvSeq=1;recvBuffer.clear();clearTimeout(recvFlushTimer);
   leavePool();$("#waitView").classList.remove("open");$("#chatView").classList.add("open");
   $("#partnerLabel").textContent=T("stranger")+(partnerLabel?" · "+partnerLabel:"");
   $("#chatStatus").textContent=T("status_conn");
@@ -254,12 +255,39 @@ function addBubble(text,me){const d=document.createElement("div");d.className="b
   d.textContent=text;const tm=document.createElement("span");tm.className="tm";
   tm.textContent=new Date().toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});d.appendChild(tm);
   $("#msgs").insertBefore(d,$("#typing"));scrollMsgs()}
-function scrollMsgs(){const m=$("#msgs");m.scrollTop=m.scrollHeight}
+function scrollMsgs(){const m=$("#msgs");m.scrollTo({top:m.scrollHeight,behavior:"smooth"})}
+/* Serial message queue: bubbles always render one-by-one in order,
+   even when encryption/decryption finishes out of order. */
+let msgQueue=Promise.resolve(),sendSeq=0,recvSeq=1,recvBuffer=new Map(),recvFlushTimer=null;
+function enqueueMsg(fn){msgQueue=msgQueue.then(fn).catch(e=>console.error("msgq",e));return msgQueue}
+async function renderIncoming(m){
+  try{addBubble(filterText(await decMsg(m.iv,m.ct)),false)}catch(e){console.error("dec",e)}
+}
+function handleIncoming(m){
+  const seq=m.seq;
+  if(!seq){enqueueMsg(()=>renderIncoming(m));return}
+  if(seq<recvSeq)return; /* duplicate */
+  if(seq>recvSeq){recvBuffer.set(seq,m);
+    clearTimeout(recvFlushTimer);
+    recvFlushTimer=setTimeout(()=>{ /* missing seq: flush in order anyway */
+      const items=[...recvBuffer.entries()].sort((a,b)=>a[0]-b[0]);
+      recvBuffer.clear();
+      items.forEach(([s2,mm])=>{enqueueMsg(()=>renderIncoming(mm));recvSeq=Math.max(recvSeq,s2+1)});
+    },1500);
+    return}
+  enqueueMsg(()=>renderIncoming(m));recvSeq++;
+  while(recvBuffer.has(recvSeq)){const mm=recvBuffer.get(recvSeq);
+    recvBuffer.delete(recvSeq);enqueueMsg(()=>renderIncoming(mm));recvSeq++}
+}
 async function sendMessage(){
   const inp=$("#msgInput");let text=inp.value.trim();if(!text||state!=="chatting")return;
   text=filterText(text);inp.value="";inp.style.height="auto";
-  addBubble(text,true);
-  try{const e=await encMsg(text);sendTo(partnerId,{t:"msg",iv:e.iv,ct:e.ct})}catch(err){console.error("enc",err)}
+  const pid=partnerId,seq=++sendSeq;
+  enqueueMsg(async()=>{
+    addBubble(text,true);
+    try{const e=await encMsg(text);sendTo(pid,{t:"msg",seq,iv:e.iv,ct:e.ct})}
+    catch(err){console.error("enc",err)}
+  });
 }
 async function onMessage(topicName,payload){
   const raw=payload.toString();
@@ -287,10 +315,10 @@ async function onMessage(topicName,payload){
     if(m.t==="accept")return onAccept(m);
     if(m.from!==partnerId)return;
     lastSeen=Date.now();
-    if(m.t==="msg"&&state==="chatting"){try{addBubble(filterText(await decMsg(m.iv,m.ct)),false)}catch(e){console.error("dec",e)}}
+    if(m.t==="msg"&&state==="chatting")handleIncoming(m);
     else if(m.t==="typing"&&state==="chatting"){$("#typing").style.display="block";scrollMsgs();
       clearTimeout(typingTimer);typingTimer=setTimeout(()=>$("#typing").style.display="none",2500)}
-    else if(m.t==="bye")partnerGone();
+    else if(m.t==="bye")enqueueMsg(()=>partnerGone());
   }
 }
 
@@ -311,6 +339,8 @@ $("#prefGrid").addEventListener("click",e=>{
   $("#startBtn").addEventListener(ev,()=>connect(),{passive:true});
   $("#prefGrid").addEventListener(ev,()=>connect(),{passive:true});
 });
+$("#prefToggle").onclick=()=>{const w=$("#prefWrap");
+  w.style.display=w.style.display==="none"?"block":"none"};
 $("#startBtn").onclick=()=>{
   if(pref==="upazila"&&!$("#upaInput").value.trim()){toast(T("need_upa"));return}
   connect();startWaiting();
@@ -385,7 +415,9 @@ function joinWaiterPool(w){
   else setPrefUI("anyone");
   connect();startWaiting();
 }
-$("#waitBannerJoin").onclick=()=>{const w=bannerFor;hideBanner(false);joinWaiterPool(w)};
+$("#waitBannerJoin").onclick=()=>{const w=bannerFor;hideBanner(false);
+  const sv=$("#socialView");if(sv)sv.classList.remove("open");
+  joinWaiterPool(w)};
 $("#waitBannerClose").onclick=()=>hideBanner(true);
 setInterval(()=>{const now=Date.now();
   for(const[k,v]of globalWaiters)if(now-v.ts>25000)globalWaiters.delete(k);

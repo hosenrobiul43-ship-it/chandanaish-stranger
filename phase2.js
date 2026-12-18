@@ -295,15 +295,26 @@ function openFriendChat(uid,u){
   friendChatUnsub=db.collection("friendChats").doc(chatId).collection("messages")
     .orderBy("createdAt","asc").limitToLast(80).onSnapshot(snap=>{
       const m=el("friendChatMsgs");if(!m)return;
-      m.innerHTML=snap.empty?`<p class="mut">${L("এখনো কোনো বার্তা নেই। হাই বলুন!","No messages yet. Say hi!")}</p>`
-        :snap.docs.map(d=>{const x=d.data();const mine=x.sender===me.uid;
-          return `<div class="bub ${mine?"me":"them"}" style="align-self:${mine?"flex-end":"flex-start"}">${esc(x.text)}</div>`}).join("");
-      m.scrollTop=m.scrollHeight;
+      /* Serial order: sort by estimated server time, then client sequence,
+         so rapid messages never appear jumbled. */
+      const docs=snap.docs.map(d=>({id:d.id,x:d.data({serverTimestamps:"estimate"})}));
+      const tsOf=x=>x.createdAt&&x.createdAt.toMillis?x.createdAt.toMillis():(x.clientTs||0);
+      docs.sort((a,b)=>(tsOf(a.x)-tsOf(b.x))||((a.x.clientSeq||0)-(b.x.clientSeq||0)));
+      m.innerHTML=!docs.length?`<p class="mut">${L("এখনো কোনো বার্তা নেই। হাই বলুন!","No messages yet. Say hi!")}</p>`
+        :docs.map(({x})=>{const mine=x.sender===me.uid;
+          const tm=tsOf(x)?new Date(tsOf(x)).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}):"";
+          return `<div class="bub ${mine?"me":"them"}" style="align-self:${mine?"flex-end":"flex-start"}">${esc(x.text)}<span class="tm">${tm}</span></div>`}).join("");
+      m.scrollTo({top:m.scrollHeight,behavior:"smooth"});
     },e=>msg(errText(e)));
   unsubs.push(friendChatUnsub);
-  const send=async()=>{const inp=el("fcInput");const t=clean(inp.value,1000);if(!t)return;inp.value="";
-    try{await db.collection("friendChats").doc(chatId).collection("messages")
-      .add({sender:me.uid,text:t,createdAt:TS()})}catch(e){msg(errText(e))}};
+  let fcSeq=0,fcBusy=false;const fcQueue=[];
+  const send=()=>{const inp=el("fcInput");const t=clean(inp.value,1000);if(!t)return;inp.value="";
+    const job={sender:me.uid,text:t,createdAt:TS(),clientTs:Date.now(),clientSeq:++fcSeq};
+    fcQueue.push(job);
+    if(fcBusy)return;fcBusy=true;(async()=>{while(fcQueue.length){const j=fcQueue[0];
+      try{await db.collection("friendChats").doc(chatId).collection("messages").add(j)}
+      catch(e){msg(errText(e))}
+      fcQueue.shift()}fcBusy=false})()};
   el("fcSend").onclick=send;
   el("fcInput").addEventListener("keydown",e=>{if(e.key==="Enter")send()});
 }

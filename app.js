@@ -1,0 +1,336 @@
+"use strict";
+/* Chandanaish Stranger — Phase 1 anonymous chat.
+   Transport: public MQTT broker over secure WebSocket (no account, no stored logs).
+   Messages are end-to-end encrypted (ECDH P-256 + AES-GCM) between the two browsers. */
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const NS="csx9k2v1";
+const BROKERS=["wss://broker.hivemq.com:8884/mqtt","wss://broker.emqx.io:8084/mqtt"];
+const qp=new URLSearchParams(location.search);
+const AREAS=["বরমা (Barama)","দোহাজারী (Dohazari)","সাতবাড়িয়া (Satbaria)","হাশিমপুর (Hashimpur)","জোয়ারা (Joara)","কাঞ্চননগর (Kanchannagar)","বরকল (Borkal)","বড় উঠান (Boro Uthan)","চন্দনাইশ সদর (Chandanaish Sadar)","অন্যান্য (Other)"];
+const DIVS={"চট্টগ্রাম (Chattogram)":["Chattogram","Cox's Bazar","Cumilla","Feni","Noakhali","Lakshmipur","Chandpur","Brahmanbaria","Rangamati","Khagrachhari","Bandarban"],
+"ঢাকা (Dhaka)":["Dhaka","Gazipur","Narayanganj","Tangail","Kishoreganj","Manikganj","Munshiganj","Narsingdi","Faridpur","Gopalganj","Madaripur","Rajbari","Shariatpur"],
+"খুলনা (Khulna)":["Khulna","Jashore","Satkhira","Bagerhat","Narail","Magura","Jhenaidah","Kushtia","Chuadanga","Meherpur"],
+"রাজশাহী (Rajshahi)":["Rajshahi","Bogura","Pabna","Sirajganj","Naogaon","Natore","Joypurhat","Chapainawabganj"],
+"বরিশাল (Barishal)":["Barishal","Patuakhali","Bhola","Pirojpur","Barguna","Jhalokathi"],
+"সিলেট (Sylhet)":["Sylhet","Moulvibazar","Habiganj","Sunamganj"],
+"রংপুর (Rangpur)":["Rangpur","Dinajpur","Kurigram","Gaibandha","Nilphamari","Lalmonirhat","Panchagarh","Thakurgaon"],
+"ময়মনসিংহ (Mymensingh)":["Mymensingh","Jamalpur","Netrokona","Sherpur"]};
+const I18N={
+bn:{online:n=>`🟢 এখন অনলাইনে আছেন ${n} জন`,connecting:"সংযোগ হচ্ছে…",conn_fail:"সংযোগ হয়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।",
+wait_pool:p=>`"${p}" পছন্দে অপেক্ষমাণ কারো সঙ্গে মিলিয়ে দেওয়া হবে। কেউ না থাকলে কিছুক্ষণ অপেক্ষা করুন।`,
+pool_anyone:"সারা বাংলাদেশ",pool_chandanaish:"চন্দনাইশ",pool_district:"একই জেলা",pool_upazila:"একই উপজেলা",
+matched:"✅ সংযুক্ত হয়েছেন! ভদ্রভাবে কথা বলুন। ফোন নম্বর/ঠিকানা শেয়ার করবেন না।",partner_left:"অপরজন চ্যাট ছেড়ে গেছেন। Next চাপলে নতুন কারো সঙ্গে মিলিয়ে দেওয়া হবে।",
+you_left:"চ্যাট শেষ হয়েছে।",reported:"⚠ রিপোর্ট করা হয়েছে। ওই ব্যক্তির সঙ্গে আবার ম্যাচ হবে না।",stranger:"অচেনা বন্ধু",
+hidden:"[লুকানো হয়েছে]",need_dist:"আগে জেলা বেছে নিন।",need_upa:"উপজেলার নাম লিখুন।",age_block:"দুঃখিত, এই সাইট শুধুমাত্র ১৮+ বয়সীদের জন্য।",
+status_conn:"সংযুক্ত · পরিচয় গোপন",status_left:"বিচ্ছিন্ন"},
+en:{nav_features:"Features",nav_safety:"Safety",nav_about:"About",badge:"No signup · No profile · No history",
+hero_h:'Meet people across Bangladesh,<br><span class="g">talk without fear.</span>',
+hero_tag:"Stay anonymous, connect freely. A Chandanaish-centric community, open to all of Bangladesh.",
+pref_label:"Who do you want to talk to?",pref_any:"All Bangladesh",pref_any_s:"Anyone, anywhere",pref_chan:"Chandanaish",pref_chan_s:"People of Chandanaish",
+pref_dist:"Same district",pref_dist_s:"People of your district",pref_upa:"Same upazila",pref_upa_s:"People of your upazila",
+area_label:"Your area (optional)",div_label:"Division",dist_label:"District",upa_label:"Upazila",upa_ph:"e.g. Chandanaish",
+start_btn:"💬 Start Chatting",feat_h:"What's here",feat_sub:"A simple, safe place to talk to new people while staying anonymous.",
+live_now:"Live now",live_now2:"Live now",soon1:"Coming soon",soon2:"Coming soon",
+f1p:"Chat instantly with a stranger, no signup. Don't like it? One tap to the next person.",
+f2p:"Choose people from Chandanaish, your district or upazila. No GPS, no address.",
+f3p:"Find friends by shared interests — coming in the next phase. Not live yet.",
+f4p:"Share your thoughts anonymously, with moderation — coming soon. Not live yet.",
+how_h:"How it works",how_sub:"Start chatting in three steps.",s1h:"Choose a preference",
+s1p:"All Bangladesh, Chandanaish, your district or upazila — pick one.",s2h:"Start chatting",
+s2p:"You are matched instantly with someone waiting. No name or identity is shown.",s3h:"Next or End",
+s3p:"Tap Next for a new person, End to finish. No history is kept.",
+safe_h:"Privacy & Safety",safe_sub:"Your safety comes first. Please follow these rules.",
+safe1:"This site is for users aged 18 and over only.",
+safe2:"Never share your phone number, address or social accounts — they are hidden automatically.",
+safe3:"Never send money to anyone, or accept money offers.",
+safe4:"If you feel uncomfortable, tap Report and Next. You will not be matched with that person again.",
+safe5:"We keep no chat logs. When both leave, the conversation is gone.",
+safe6:"In an emergency, call 999.",faq_h:"FAQ",
+q1:"Do I need to sign up?",a1:"No. No account, phone number or profile. Tap the button and chat.",
+q2:"Can anyone see my chat?",a2:"No. The chat is only between you and the other person. We store no chat logs.",
+q3:"If I choose an area, will my address be known?",a3:"No. Area is fully optional, no GPS is used, and your exact address is never asked. Only the area name is used for matching.",
+q4:"What if someone behaves badly?",a4:"Tap Report — the chat ends and you won't match with them again. Call 999 if needed.",
+about_h:"Built by",about_p:"BSS (Hons.) in Political Science, Chittagong College · Instructor, Propel Coaching Center. Building free digital services for everyone from Chandanaish, Chattogram.",
+ft_tag:"Stay anonymous, connect freely.",age_h:"🔞 Confirm your age",
+age_p:"Chandanaish Stranger is for users aged 18 and over only. By continuing you confirm you are 18+ and will follow the safety rules.",
+age_yes:"Yes, I am 18+",age_no:"No, I am under 18",
+m_about:"Chandanaish Stranger is an anonymous chat platform for the people of Bangladesh, centred on the Chandanaish community. Talk to strangers with no signup, profile or chat history. Built by Robiul Hosen (BSS Hons., Political Science, Chittagong College; Instructor, Propel Coaching Center).",
+t1:"You must be 18 or older.",t2:"Harassment, hate speech, obscenity and fraud are prohibited.",
+t3:"Sharing personal info or money is entirely at your own risk; we are not liable.",t4:"We reserve the right to stop the service for rule violations.",
+p1:"No account or profile is created.",p2:"Chat messages are not stored on our server; messages are sent encrypted.",
+p3:"Area info is optional and used only for matching. No GPS.",p4:"Phone numbers, links and social handles are hidden automatically.",
+g1:"Be polite and respectful.",g2:"If someone says no, stop — do not force.",g3:"Use Report + Next if uncomfortable.",g4:"Call 999 in an emergency.",
+close1:"Close",close2:"Close",close3:"Close",close4:"Close",
+wait_h:"Waiting for someone…",widen:"Search all Bangladesh",cancel:"Cancel",report:"⚠ Report",next:"Next ⏭",end:"End",
+typing:"typing…",msg_ph:"Type a message…",send:"Send",
+online:n=>`🟢 ${n} online now`,connecting:"Connecting…",conn_fail:"Could not connect. Check your internet and try again.",
+wait_pool:p=>`You will be matched with someone waiting in "${p}". If nobody is there, please wait a little.`,
+pool_anyone:"All Bangladesh",pool_chandanaish:"Chandanaish",pool_district:"Same district",pool_upazila:"Same upazila",
+matched:"✅ Connected! Be polite. Never share phone number or address.",partner_left:"The other person left. Tap Next to match with someone new.",
+you_left:"Chat ended.",reported:"⚠ Reported. You will not match with that person again.",stranger:"Stranger",
+hidden:"[hidden]",need_dist:"Please choose a district first.",need_upa:"Please write your upazila.",age_block:"Sorry, this site is for users aged 18+ only.",
+status_conn:"Connected · Anonymous",status_left:"Disconnected"}};
+let lang=localStorage.getItem("cs_lang")||"bn";
+const T=k=>{const v=(I18N[lang]&&I18N[lang][k]);return v!==undefined?v:(I18N.bn[k]!==undefined?I18N.bn[k]:k)};
+function applyLang(){document.documentElement.lang=lang;$$("[data-i]").forEach(el=>{const v=I18N[lang][el.dataset.i];if(v!==undefined)el.innerHTML=v});
+$$("[data-i-ph]").forEach(el=>{const v=I18N[lang][el.dataset.iPh];if(v)el.placeholder=v});
+$("#langBtn").textContent=lang==="bn"?"EN":"বাংলা";updateOnlineLine()}
+$("#langBtn").onclick=()=>{lang=lang==="bn"?"en":"bn";localStorage.setItem("cs_lang",lang);applyLang()};
+
+/* ---------- safety filter ---------- */
+function filterText(s){
+  const H=T("hidden");
+  s=s.replace(/https?:\/\/\S+|www\.\S+/gi,H);
+  s=s.replace(/[\w.+-]+@[\w-]+\.[\w.]+/g,H);
+  s=s.replace(/\b(?:facebook|fb|instagram|insta|whatsapp|telegram|tiktok|imo|messenger)\s*[:.\/]?\s*[\w.]{2,}/gi,H);
+  s=s.replace(/@[A-Za-z0-9_.]{3,}/g,H);
+  s=s.replace(/\b[a-z0-9-]+\.(?:com|net|org|bd|me|io|xyz|info|site|online)(?:\/\S*)?/gi,H);
+  s=s.replace(/\+?880[\s-]?1[3-9](?:[\s-]?\d){8}/g,H);
+  s=s.replace(/\b01[3-9](?:[\s-]?\d){8}\b/g,H);
+  s=s.replace(/(?:\d[\s-]?){7,}\d/g,H);
+  s=s.replace(/[০-৯]/g,d=>"০১২৩৪৫৬৭৮৯".indexOf(d));
+  s=s.replace(/\b01[3-9](?:[\s-]?\d){8}\b/g,H);
+  s=s.replace(/(?:\d[\s-]?){7,}\d/g,H);
+  return s;
+}
+
+/* ---------- state ---------- */
+const myId=[...crypto.getRandomValues(new Uint8Array(9))].map(b=>b.toString(16).padStart(2,"0")).join("");
+let client=null,state="idle",pref="anyone",pool="anyone",partnerId=null,partnerLabel="",aesKey=null,keyPair=null;
+let waiters=new Map(),presence=new Map(),blocked=new Set(JSON.parse(localStorage.getItem("cs_blocked")||"[]"));
+let lastPartner=null,lastPartnerAt=0,inviteTo=null,inviteTimer=null,waitTimer=null,pingTimer=null,lastSeen=0,typingTimer=null,myLabel="";
+const topic={presence:id=>`${NS}/presence/${id}`,inbox:id=>`${NS}/inbox/${id}`,wait:(p,id)=>`${NS}/wait/${p}/${id}`};
+function toast(m){const t=$("#toast");t.textContent=m;t.classList.add("show");setTimeout(()=>t.classList.remove("show"),3200)}
+function pub(t,obj,opts){if(client&&client.connected)client.publish(t,typeof obj==="string"?obj:JSON.stringify(obj),opts||{})}
+function sendTo(id,obj){pub(topic.inbox(id),Object.assign({from:myId},obj))}
+
+/* ---------- crypto ---------- */
+const b64=b=>btoa(String.fromCharCode(...new Uint8Array(b)));
+const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+async function makeKeys(){keyPair=await crypto.subtle.generateKey({name:"ECDH",namedCurve:"P-256"},true,["deriveKey"]);
+  return await crypto.subtle.exportKey("jwk",keyPair.publicKey)}
+async function deriveKey(pubJwk){const pub=await crypto.subtle.importKey("jwk",pubJwk,{name:"ECDH",namedCurve:"P-256"},true,[]);
+  aesKey=await crypto.subtle.deriveKey({name:"ECDH",public:pub},keyPair.privateKey,{name:"AES-GCM",length:256},false,["encrypt","decrypt"])}
+async function encMsg(text){const iv=crypto.getRandomValues(new Uint8Array(12));
+  const ct=await crypto.subtle.encrypt({name:"AES-GCM",iv},aesKey,new TextEncoder().encode(text));
+  return{iv:b64(iv),ct:b64(ct)}}
+async function decMsg(iv,ct){const pt=await crypto.subtle.decrypt({name:"AES-GCM",iv:unb64(iv)},aesKey,unb64(ct));
+  return new TextDecoder().decode(pt)}
+
+/* ---------- connection ---------- */
+let brokerIdx=0,connDeadline=null;
+function connect(){
+  if(client)return;
+  const url=qp.get("broker")||BROKERS[brokerIdx];
+  client=mqtt.connect(url,{clientId:"cs-"+myId,clean:true,connectTimeout:9000,reconnectPeriod:4000,
+    will:{topic:topic.presence(myId),payload:"",retain:true,qos:0}});
+  connDeadline=setTimeout(()=>{if(!client.connected&&brokerIdx<BROKERS.length-1&&!qp.get("broker")){
+    brokerIdx++;try{client.end(true)}catch(e){}client=null;connect()}},10000);
+  client.on("connect",()=>{
+    clearTimeout(connDeadline);
+    client.subscribe([topic.inbox(myId),`${NS}/presence/+`]);
+    heartbeatPresence();updateOnlineLine();
+    if(state==="waiting")joinPool();
+  });
+  client.on("message",onMessage);
+  client.on("offline",updateOnlineLine);
+  setInterval(()=>{heartbeatPresence();prunePresence()},20000);
+}
+function heartbeatPresence(){pub(topic.presence(myId),{ts:Date.now()},{retain:true})}
+function prunePresence(){const now=Date.now();for(const[k,v]of presence)if(now-v>55000)presence.delete(k);updateOnlineLine()}
+function updateOnlineLine(){const el=$("#onlineLine");if(!el)return;
+  if(!client||!client.connected){el.textContent=T("connecting");return}
+  const n=Math.max(1,presence.size);el.textContent=T("online")(n)}
+
+/* ---------- matchmaking ---------- */
+function poolKey(){
+  if(pref==="anyone")return"anyone";
+  if(pref==="chandanaish")return"chandanaish";
+  const d=$("#distSel").value;
+  if(pref==="district")return"dist-"+d.toLowerCase().replace(/[^a-z]+/g,"");
+  return"upa-"+d.toLowerCase().replace(/[^a-z]+/g,"")+"-"+$("#upaInput").value.trim().toLowerCase().replace(/\s+/g,"");
+}
+function myDisplayLabel(){
+  if(pref==="chandanaish"){const a=$("#areaSel").value;return a?("চন্দনাইশ · "+a.split(" (")[0]):"চন্দনাইশ"}
+  if(pref==="district")return $("#distSel").value;
+  if(pref==="upazila")return $("#upaInput").value.trim();
+  return "বাংলাদেশ";
+}
+async function startWaiting(){
+  state="waiting";partnerId=null;aesKey=null;inviteTo=null;
+  pool=poolKey();myLabel=myDisplayLabel();
+  $("#waitView").classList.add("open");$("#chatView").classList.remove("open");
+  $("#waitSub").textContent=T("wait_pool")(T("pool_"+pref));
+  $("#widenBtn").style.display="none";
+  clearTimeout(waitTimer);
+  if(pref!=="anyone")waitTimer=setTimeout(()=>{if(state==="waiting")$("#widenBtn").style.display="block"},20000);
+  if(client&&client.connected)joinPool();
+}
+function joinPool(){
+  waiters.clear();
+  client.subscribe(`${NS}/wait/${pool}/+`);
+  const beat=()=>{if(state==="waiting")pub(topic.wait(pool,myId),{id:myId,ts:Date.now(),label:myLabel},{retain:true})};
+  beat();clearInterval(joinPool._t);joinPool._t=setInterval(beat,8000);
+}
+function leavePool(){clearInterval(joinPool._t);
+  if(client){pub(topic.wait(pool,myId),"",{retain:true});client.unsubscribe(`${NS}/wait/${pool}/+`)}}
+function tryInvite(){
+  if(state!=="waiting"||inviteTo)return;
+  const now=Date.now();
+  const cands=[...waiters.values()].filter(w=>w.id!==myId&&now-w.ts<25000&&!blocked.has(w.id)
+    &&!(w.id===lastPartner&&now-lastPartnerAt<60000));
+  if(!cands.length)return;
+  const target=cands.sort((a,b)=>a.ts-b.ts)[0];
+  inviteTo=target.id;
+  makeKeys().then(pubJwk=>{
+    if(state!=="waiting"||inviteTo!==target.id)return;
+    sendTo(target.id,{t:"invite",pool,label:myLabel,pub:pubJwk});
+    clearTimeout(inviteTimer);
+    inviteTimer=setTimeout(()=>{if(inviteTo===target.id){inviteTo=null;tryInvite()}},7000);
+  });
+}
+async function onInvite(m){
+  if(state!=="waiting"||m.pool!==pool||blocked.has(m.from))return;
+  if(inviteTo&&m.from>myId)return; /* tie-break: smaller id initiates, larger accepts */
+  inviteTo=m.from;clearTimeout(inviteTimer);
+  const pubJwk=await makeKeys();await deriveKey(m.pub);
+  sendTo(m.from,{t:"accept",label:myLabel,pub:pubJwk});
+  beginChat(m.from,m.label);
+}
+async function onAccept(m){
+  if(state!=="waiting"||inviteTo!==m.from)return;
+  clearTimeout(inviteTimer);await deriveKey(m.pub);
+  beginChat(m.from,m.label);
+}
+function beginChat(pid,label){
+  partnerId=pid;partnerLabel=label||"";state="chatting";inviteTo=null;lastSeen=Date.now();
+  leavePool();$("#waitView").classList.remove("open");$("#chatView").classList.add("open");
+  $("#partnerLabel").textContent=T("stranger")+(partnerLabel?" · "+partnerLabel:"");
+  $("#chatStatus").textContent=T("status_conn");
+  $("#msgs").querySelectorAll(".bub,.sys").forEach(e=>e.remove());
+  addSys(T("matched"));$("#msgInput").focus();
+  clearInterval(pingTimer);
+  pingTimer=setInterval(()=>{if(state!=="chatting")return;
+    sendTo(partnerId,{t:"ping"});
+    if(Date.now()-lastSeen>40000)partnerGone()},10000);
+}
+function partnerGone(){
+  if(state!=="chatting")return;
+  state="ended";clearInterval(pingTimer);
+  $("#chatStatus").textContent=T("status_left");addSys(T("partner_left"));
+  lastPartner=partnerId;lastPartnerAt=Date.now();
+}
+function endChat(next){
+  if(partnerId&&(state==="chatting"))sendTo(partnerId,{t:"bye"});
+  lastPartner=partnerId;lastPartnerAt=Date.now();
+  clearInterval(pingTimer);partnerId=null;aesKey=null;
+  if(next){startWaiting()}
+  else{state="idle";$("#chatView").classList.remove("open");$("#waitView").classList.remove("open");toast(T("you_left"))}
+}
+
+/* ---------- messages ---------- */
+function addSys(text){const d=document.createElement("div");d.className="sys";d.textContent=text;
+  $("#msgs").insertBefore(d,$("#typing"));scrollMsgs()}
+function addBubble(text,me){const d=document.createElement("div");d.className="bub "+(me?"me":"them");
+  d.textContent=text;const tm=document.createElement("span");tm.className="tm";
+  tm.textContent=new Date().toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});d.appendChild(tm);
+  $("#msgs").insertBefore(d,$("#typing"));scrollMsgs()}
+function scrollMsgs(){const m=$("#msgs");m.scrollTop=m.scrollHeight}
+async function sendMessage(){
+  const inp=$("#msgInput");let text=inp.value.trim();if(!text||state!=="chatting")return;
+  text=filterText(text);inp.value="";inp.style.height="auto";
+  addBubble(text,true);
+  try{const e=await encMsg(text);sendTo(partnerId,{t:"msg",iv:e.iv,ct:e.ct})}catch(err){console.error("enc",err)}
+}
+async function onMessage(topicName,payload){
+  const raw=payload.toString();
+  if(topicName.startsWith(`${NS}/presence/`)){
+    const id=topicName.split("/").pop();
+    if(!raw){presence.delete(id)}else{try{presence.set(id,JSON.parse(raw).ts||Date.now())}catch(e){}}
+    updateOnlineLine();return;
+  }
+  if(topicName.startsWith(`${NS}/wait/`)){
+    const id=topicName.split("/").pop();
+    if(!raw){waiters.delete(id);return}
+    try{const w=JSON.parse(raw);waiters.set(id,w);tryInvite()}catch(e){}
+    return;
+  }
+  if(topicName===topic.inbox(myId)){
+    let m;try{m=JSON.parse(raw)}catch(e){return}
+    if(m.t==="invite")return onInvite(m);
+    if(m.t==="accept")return onAccept(m);
+    if(m.from!==partnerId)return;
+    lastSeen=Date.now();
+    if(m.t==="msg"&&state==="chatting"){try{addBubble(filterText(await decMsg(m.iv,m.ct)),false)}catch(e){console.error("dec",e)}}
+    else if(m.t==="typing"&&state==="chatting"){$("#typing").style.display="block";scrollMsgs();
+      clearTimeout(typingTimer);typingTimer=setTimeout(()=>$("#typing").style.display="none",2500)}
+    else if(m.t==="bye")partnerGone();
+  }
+}
+
+/* ---------- UI wiring ---------- */
+function fillAreas(){$("#areaSel").innerHTML='<option value="">—</option>'+AREAS.map(a=>`<option>${a}</option>`).join("")}
+function fillDivs(){$("#divSel").innerHTML=Object.keys(DIVS).map(d=>`<option>${d}</option>`).join("");fillDists()}
+function fillDists(){$("#distSel").innerHTML=DIVS[$("#divSel").value].map(d=>`<option>${d}</option>`).join("")}
+fillAreas();fillDivs();
+$("#divSel").onchange=fillDists;
+$("#prefGrid").addEventListener("click",e=>{
+  const b=e.target.closest(".pref");if(!b)return;
+  $$(".pref").forEach(x=>x.classList.toggle("on",x===b));pref=b.dataset.pref;
+  $("#areaBox").style.display=pref==="chandanaish"?"block":"none";
+  $("#locBox").style.display=(pref==="district"||pref==="upazila")?"block":"none";
+  $("#upaBox").style.display=pref==="upazila"?"block":"none";
+});
+function ageOk(){return localStorage.getItem("cs_age")==="1"}
+let pendingStart=false;
+$("#startBtn").onclick=()=>{
+  if(pref==="upazila"&&!$("#upaInput").value.trim()){toast(T("need_upa"));return}
+  if(!ageOk()){pendingStart=true;$("#ageGate").classList.add("open");return}
+  connect();startWaiting();
+};
+$("#ageYes").onclick=()=>{localStorage.setItem("cs_age","1");$("#ageGate").classList.remove("open");
+  if(pendingStart){pendingStart=false;connect();startWaiting()}};
+$("#ageNo").onclick=()=>{$("#ageGate").classList.remove("open");toast(T("age_block"))};
+$("#cancelWait").onclick=()=>{leavePool();state="idle";$("#waitView").classList.remove("open")};
+$("#widenBtn").onclick=()=>{leavePool();pref="anyone";
+  $$(".pref").forEach(x=>x.classList.toggle("on",x.dataset.pref==="anyone"));
+  $("#areaBox").style.display="none";$("#locBox").style.display="none";startWaiting()};
+$("#nextBtn").onclick=()=>endChat(true);
+$("#endBtn").onclick=()=>endChat(false);
+$("#reportBtn").onclick=()=>{
+  if(partnerId){blocked.add(partnerId);localStorage.setItem("cs_blocked",JSON.stringify([...blocked].slice(-200)))}
+  toast(T("reported"));endChat(true);
+};
+$("#sendBtn").onclick=sendMessage;
+$("#msgInput").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();sendMessage()}});
+let lastTypingSent=0;
+$("#msgInput").addEventListener("input",e=>{
+  e.target.style.height="auto";e.target.style.height=Math.min(110,e.target.scrollHeight)+"px";
+  if(state==="chatting"&&Date.now()-lastTypingSent>2000){lastTypingSent=Date.now();sendTo(partnerId,{t:"typing"})}
+});
+$$("[data-modal]").forEach(b=>b.onclick=()=>$("#"+b.dataset.modal).classList.add("open"));
+$$("[data-close]").forEach(b=>b.onclick=()=>b.closest(".modal").classList.remove("open"));
+$$(".modal").forEach(m=>m.addEventListener("click",e=>{if(e.target===m&&m.id!=="ageGate")m.classList.remove("open")}));
+window.addEventListener("beforeunload",()=>{
+  if(state==="chatting"&&partnerId)sendTo(partnerId,{t:"bye"});
+  if(state==="waiting")pub(topic.wait(pool,myId),"",{retain:true});
+  pub(topic.presence(myId),"",{retain:true});
+});
+applyLang();connect();
+
+/* ---------- PWA install ---------- */
+if("serviceWorker" in navigator&&location.protocol.startsWith("http")){
+  navigator.serviceWorker.register("sw.js").catch(()=>{});
+}
+let deferredInstall=null;
+window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferredInstall=e});
+window.addEventListener("appinstalled",()=>{deferredInstall=null;toast(lang==="bn"?"✅ অ্যাপ ইনস্টল হয়েছে!":"✅ App installed!")});
+$("#installBtn").onclick=async()=>{
+  if(deferredInstall){deferredInstall.prompt();
+    const r=await deferredInstall.userChoice;deferredInstall=null;
+    if(r.outcome!=="accepted")toast(lang==="bn"?"পরে আবার ইনস্টল করতে পারবেন।":"You can install later.");
+    return;}
+  toast(lang==="bn"
+    ?"Chrome-এর ⋮ মেনু → 'Add to Home screen' / 'Install app' চাপুন।"
+    :"Tap Chrome ⋮ menu → 'Add to Home screen' / 'Install app'.");
+};
